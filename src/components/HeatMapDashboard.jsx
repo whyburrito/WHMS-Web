@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MapContainer,
   ImageOverlay,
+  Marker,
   Rectangle,
   Popup,
   Tooltip,
@@ -12,6 +13,7 @@ import 'leaflet.heat';
 import 'leaflet/dist/leaflet.css';
 import useTelemetryData from '../hooks/useTelemetryData';
 import useManualReports from '../hooks/useManualReports';
+import useAccessPoints from '../hooks/useAccessPoints';
 import {
   FIFTH_FLOOR_ROOMS,
   FLOOR_PLAN_HEIGHT,
@@ -19,6 +21,7 @@ import {
   classifyManualQuality,
   computeRoomAnalytics,
   roomToLeafletBounds,
+  svgYToLeafletLat,
 } from '../data/campusRooms';
 
 /**
@@ -165,6 +168,37 @@ function CopyBssidButton({ bssid }) {
   );
 }
 
+function AccessPointMarkers({ accessPoints, rooms, floorPlanId, floorHeight }) {
+  return accessPoints
+    .filter((accessPoint) => !accessPoint.floorPlanId || accessPoint.floorPlanId === floorPlanId)
+    .map((accessPoint) => {
+      const room = rooms.find((item) => item.name === accessPoint.room);
+      const x = typeof accessPoint.x === 'number' ? accessPoint.x : room?.centerX;
+      const y = typeof accessPoint.y === 'number' ? accessPoint.y : room?.centerY;
+      if (typeof x !== 'number' || typeof y !== 'number') return null;
+      const status = accessPoint.status || 'active';
+      const color = status === 'active' ? '#16a34a' : status === 'faulty' ? '#dc2626' : '#64748b';
+      const icon = L.divIcon({
+        className: 'whms-access-point-marker',
+        html: `<span style="display:block;width:14px;height:14px;border:3px solid #fff;border-radius:50%;background:${color};box-shadow:0 1px 5px rgba(15,23,42,.55)"></span>`,
+        iconSize: [20, 20],
+        iconAnchor: [10, 10],
+      });
+      return (
+        <Marker key={accessPoint.id || accessPoint.bssid} position={[svgYToLeafletLat(y, floorHeight), x]} icon={icon}>
+          <Popup>
+            <div style={{ fontSize: '12px', lineHeight: 1.5 }}>
+              <strong>{accessPoint.label || 'Unnamed access point'}</strong>
+              <div><strong>BSSID:</strong> <code>{accessPoint.bssid}</code></div>
+              <div><strong>Room:</strong> {accessPoint.room || 'Unassigned'}</div>
+              <div><strong>Status:</strong> <span style={{ color, fontWeight: 700 }}>{status.toUpperCase()}</span></div>
+            </div>
+          </Popup>
+        </Marker>
+      );
+    });
+}
+
 /**
  * Modular HeatMapDashboard Component (PB07 & PB05)
  *
@@ -194,6 +228,7 @@ export function HeatMapDashboard({
 }) {
   const [showRoomOverlays, setShowRoomOverlays] = useState(true);
   const [selectedRoomId, setSelectedRoomId] = useState(rooms[0]?.id || null);
+  const { accessPoints } = useAccessPoints();
 
   // Real-time Firestore telemetry hook
   const {
@@ -373,6 +408,13 @@ export function HeatMapDashboard({
 
             {/* LEAFLET.HEAT OVERLAY LAYER */}
             <HeatLayer points={activePoints} options={heatOptions} />
+
+            <AccessPointMarkers
+              accessPoints={accessPoints}
+              rooms={rooms}
+              floorPlanId={floorPlanId}
+              floorHeight={floorHeight}
+            />
 
             {/* INTERACTIVE ROOM OVERLAYS (PB07 & PB05) */}
             {showRoomOverlays &&

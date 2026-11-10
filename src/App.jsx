@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
 import { AuthProvider } from './context/AuthProvider';
 import { AdminLogin } from './components/AdminLogin';
 import { AdminOnlyGate } from './components/AuthGuards';
 import { HeatMapDashboard } from './components/HeatMapDashboard';
+import { AccessPointManager } from './components/AccessPointManager';
 import { normalizeRssiToIntensity } from './hooks/useTelemetryData';
 import { svgYToLeafletLat } from './data/campusRooms';
 import './App.css';
@@ -280,6 +281,20 @@ function DashboardView() {
         </div>
 
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <Link
+            to="/access-points"
+            style={{
+              padding: '8px 14px',
+              color: '#0369a1',
+              border: '1px solid #bae6fd',
+              borderRadius: '4px',
+              fontSize: '13px',
+              fontWeight: 600,
+              textDecoration: 'none',
+            }}
+          >
+            Access Point Management
+          </Link>
           <button
             type="button"
             onClick={() => setUseSampleData((prev) => !prev)}
@@ -361,6 +376,14 @@ function App() {
         <Routes>
           <Route path="/" element={<DashboardView />} />
           <Route path="/dashboard" element={<DashboardView />} />
+          <Route
+            path="/access-points"
+            element={
+              <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '24px 16px' }}>
+                <AccessPointManager />
+              </div>
+            }
+          />
         </Routes>
       </Router>
     </AuthProvider>
