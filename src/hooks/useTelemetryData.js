@@ -7,6 +7,7 @@ import {
   onSnapshot,
 } from 'firebase/firestore';
 import { db } from '../firebaseConfig.js';
+import { FLOOR_PLAN_HEIGHT, svgYToLeafletLat } from '../data/campusRooms.js';
 
 /**
  * Normalizes Wi-Fi RSSI (dBm) to an intensity ratio [0.1, 1.0] for Leaflet.heat
@@ -30,10 +31,6 @@ export function normalizeRssiToIntensity(rssi, minRssi = -100, maxRssi = -30) {
 /**
  * Resolves coordinate tuple [y, x] from various possible telemetry data schemas
  * Supports nested location objects, flat (x, y) or (lat, lng), and coordinate arrays.
- *
- * In Leaflet L.CRS.Simple (Cartesian image coordinate space):
- * Latitude maps to Y (vertical axis)
- * Longitude maps to X (horizontal axis)
  *
  * @param {Object} data - Document data from Firestore
  * @returns {[number, number] | null} [y, x] coordinate pair or null if invalid
@@ -80,7 +77,12 @@ export function extractCoordinates(data) {
 /**
  * Custom Firestore listener hook for real-time Wi-Fi telemetry ingestion
  * Retrieves telemetry data points and formats them into an array of Leaflet heat coordinates:
- * [[lat, lng, intensity], ...]
+ * [[leafletLat, leafletLng, intensity], ...]
+ *
+ * Note: In sample-floor-plan.svg (1000 x 800), y is measured from the top (0..800),
+ * whereas Leaflet L.CRS.Simple with bounds [[0, 0], [800, 1000]] places y=0 at the bottom
+ * and y=800 at the top. Setting invertY=true (default) maps leafletLat = floorHeight - svgY
+ * so Room 501 (top-left) and Conference 502 (bottom-right) align visually with the SVG labels.
  *
  * @param {Object} [options={}]
  * @param {string} [options.collectionName='telemetry'] - Target Firestore collection
@@ -88,6 +90,8 @@ export function extractCoordinates(data) {
  * @param {number} [options.minRssi=-100] - Dead zone floor for normalization
  * @param {number} [options.maxRssi=-30] - Peak signal ceiling for normalization
  * @param {number} [options.maxPoints=1000] - Maximum points to pull into active layer
+ * @param {boolean} [options.invertY=true] - Convert top-down SVG Y to Leaflet bottom-up Y
+ * @param {number} [options.floorHeight=800] - Floor plan height in coordinate units
  * @returns {{
  *   points: Array<[number, number, number]>,
  *   telemetryRecords: Array<Object>,
@@ -103,6 +107,8 @@ export function useTelemetryData(options = {}) {
     minRssi = -100,
     maxRssi = -30,
     maxPoints = 1000,
+    invertY = true,
+    floorHeight = FLOOR_PLAN_HEIGHT,
   } = options;
 
   const [state, setState] = useState({
@@ -128,9 +134,10 @@ export function useTelemetryData(options = {}) {
         queryConstraints.push(limit(maxPoints));
       }
 
-      const q = queryConstraints.length > 0
-        ? query(colRef, ...queryConstraints)
-        : query(colRef);
+      const q =
+        queryConstraints.length > 0
+          ? query(colRef, ...queryConstraints)
+          : query(colRef);
 
       // Attach real-time Firestore snapshot listener
       unsubscribe = onSnapshot(
@@ -149,7 +156,8 @@ export function useTelemetryData(options = {}) {
               return; // Skip records without valid spatial positioning
             }
 
-            const [y, x] = coords;
+            const [rawY, x] = coords;
+            const leafletLat = invertY ? svgYToLeafletLat(rawY, floorHeight) : rawY;
 
             // Determine intensity: use pre-calculated weight/intensity if available,
             // otherwise normalize from raw RSSI (dBm)
@@ -162,8 +170,8 @@ export function useTelemetryData(options = {}) {
               intensity = normalizeRssiToIntensity(data.rssi, minRssi, maxRssi);
             }
 
-            // Format for Leaflet.heat: [lat, lng, intensity] -> [y, x, intensity]
-            formattedPoints.push([y, x, intensity]);
+            // Format for Leaflet.heat: [lat, lng, intensity]
+            formattedPoints.push([leafletLat, x, intensity]);
           });
 
           setState({
@@ -194,7 +202,7 @@ export function useTelemetryData(options = {}) {
     return () => {
       unsubscribe();
     };
-  }, [collectionName, floorPlanId, minRssi, maxRssi, maxPoints]);
+  }, [collectionName, floorPlanId, minRssi, maxRssi, maxPoints, invertY, floorHeight]);
 
   return {
     points: state.points,

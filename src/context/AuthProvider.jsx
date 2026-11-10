@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
 import {
   signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
 } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../firebaseConfig';
 import { AuthContext } from './AuthContext';
 
 /**
- * Authentication Provider for WHMS-Web
- * Handles Firebase Authentication state, admin credential login, and RBAC validation.
+ * Authentication Provider for WHMS-Web (PB01 & PB02)
+ * Handles Firebase Authentication state, user registration, credential login,
+ * automatic Firestore user profile provisioning, and RBAC validation.
  */
 export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
@@ -46,11 +48,25 @@ export function AuthProvider({ children }) {
 
       if (userDocSnap.exists()) {
         const data = userDocSnap.data();
-        const role = data.role || 'user';
+        const role = data.role === 'admin' ? 'admin' : 'user';
         setUserRole(role);
         setIsAdmin(role === 'admin');
       } else {
-        // Default role if no specific profile document exists
+        // Provision default user profile in Firestore if none exists yet
+        try {
+          await setDoc(
+            userDocRef,
+            {
+              email: user.email || '',
+              role: 'user',
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          );
+        } catch {
+          // Ignore write errors if offline or rules restrict unconfigured demo project
+        }
         setUserRole('user');
         setIsAdmin(false);
       }
@@ -63,7 +79,7 @@ export function AuthProvider({ children }) {
   };
 
   /**
-   * Admin Login using email and password
+   * Sign in with email and password (supports both Standard Users & Administrators)
    * @param {string} email
    * @param {string} password
    * @returns {Promise<import('firebase/auth').UserCredential>}
@@ -71,8 +87,45 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     setError(null);
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
       await resolveUserRole(userCredential.user);
+      return userCredential;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    }
+  };
+
+  /**
+   * Register a new user account and create their Firestore RBAC document
+   * @param {string} email
+   * @param {string} password
+   * @returns {Promise<import('firebase/auth').UserCredential>}
+   */
+  const register = async (email, password) => {
+    setError(null);
+    try {
+      const cleanEmail = email.trim();
+      const userCredential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      const user = userCredential.user;
+
+      try {
+        const userDocRef = doc(db, 'users', user.uid);
+        await setDoc(
+          userDocRef,
+          {
+            email: cleanEmail,
+            role: 'user',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      } catch (profileErr) {
+        console.warn('Could not write initial user profile to Firestore:', profileErr);
+      }
+
+      await resolveUserRole(user);
       return userCredential;
     } catch (err) {
       setError(err.message);
@@ -118,6 +171,7 @@ export function AuthProvider({ children }) {
     loading,
     error,
     login,
+    register,
     logout,
   };
 

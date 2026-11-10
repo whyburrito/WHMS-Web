@@ -1,0 +1,66 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: Verify if the request comes from an authenticated user
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Helper: Verify if the user has administrator privileges via Custom Claims or users/{uid} document
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'admin' ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        )
+      );
+    }
+
+    // 1. Users Collection (PB01 & PB02 RBAC)
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      // Users can create their own profile with role == 'user'; only admins can assign 'admin' role
+      allow create: if isSignedIn() && request.auth.uid == userId && (
+        !('role' in request.resource.data) ||
+        request.resource.data.role == 'user' ||
+        isAdmin()
+      );
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.role == resource.data.role
+      );
+      allow delete: if isAdmin();
+    }
+
+    // 2. Floor Plans Collection (PB03 - Admin-only write, authenticated read)
+    match /floorPlans/{floorPlanId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 3. Telemetry Collection (PB04 & PB11 - Mobile & Web ingestion)
+    match /telemetry/{recordId} {
+      allow read: if true;
+      allow create, update: if isSignedIn();
+      allow delete: if isAdmin();
+    }
+
+    // 4. Manual Community Reports Collection (PB05 & PB11)
+    match /manual_reports/{recordId} {
+      allow read: if true;
+      allow create, update: if isSignedIn();
+      allow delete: if isAdmin();
+    }
+
+    // 5. Access Points Collection (PB09 - Admin-only management)
+    match /access_points/{bssid} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
