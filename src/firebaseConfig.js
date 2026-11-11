@@ -16,6 +16,7 @@ const firebaseConfig = {
   storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || 'whms-telemetry.appspot.com',
   messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || '1234567890',
   appId: env.VITE_FIREBASE_APP_ID || '1:1234567890:web:abcdef123456',
+  ...(env.VITE_FIREBASE_MEASUREMENT_ID ? { measurementId: env.VITE_FIREBASE_MEASUREMENT_ID } : {}),
 };
 
 // Initialize Firebase singleton
