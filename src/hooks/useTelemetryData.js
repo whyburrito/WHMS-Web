@@ -29,6 +29,24 @@ export function normalizeRssiToIntensity(rssi, minRssi = -100, maxRssi = -30) {
 }
 
 /**
+ * Normalizes Internet Download Speed (Mbps) to an intensity ratio [0.1, 1.0] for Leaflet.heat (PB15)
+ * Typical campus speed range: 0 Mbps (dead zone / timeout) to 50+ Mbps (fast throughput)
+ *
+ * @param {number} mbps - Measured download speed in Mbps
+ * @param {number} minMbps - Minimum throughput baseline (0 Mbps)
+ * @param {number} maxMbps - Target peak throughput ceiling (default 50 Mbps)
+ * @returns {number} Normalized intensity between 0.1 and 1.0
+ */
+export function normalizeSpeedToIntensity(mbps, minMbps = 0, maxMbps = 50) {
+  if (typeof mbps !== 'number' || isNaN(mbps)) {
+    return 0.1;
+  }
+  const clamped = Math.max(minMbps, Math.min(maxMbps, mbps));
+  const normalized = (clamped - minMbps) / (maxMbps - minMbps);
+  return Math.max(0.1, Math.min(1.0, Number(normalized.toFixed(3))));
+}
+
+/**
  * Resolves coordinate tuple [y, x] from various possible telemetry data schemas
  * Supports nested location objects, flat (x, y) or (lat, lng), and coordinate arrays.
  *
@@ -75,30 +93,10 @@ export function extractCoordinates(data) {
 }
 
 /**
- * Custom Firestore listener hook for real-time Wi-Fi telemetry ingestion
- * Retrieves telemetry data points and formats them into an array of Leaflet heat coordinates:
+ * Custom Firestore listener hook for real-time Wi-Fi telemetry & speed ingestion (PB04, PB07, PB15)
+ * Retrieves telemetry data points and formats them into Leaflet heat coordinates for both
+ * Signal Strength (dBm) and Internet Speed (Mbps):
  * [[leafletLat, leafletLng, intensity], ...]
- *
- * Note: In sample-floor-plan.svg (1000 x 800), y is measured from the top (0..800),
- * whereas Leaflet L.CRS.Simple with bounds [[0, 0], [800, 1000]] places y=0 at the bottom
- * and y=800 at the top. Setting invertY=true (default) maps leafletLat = floorHeight - svgY
- * so Room 501 (top-left) and Conference 502 (bottom-right) align visually with the SVG labels.
- *
- * @param {Object} [options={}]
- * @param {string} [options.collectionName='telemetry'] - Target Firestore collection
- * @param {string} [options.floorPlanId] - Optional floor plan identifier filter
- * @param {number} [options.minRssi=-100] - Dead zone floor for normalization
- * @param {number} [options.maxRssi=-30] - Peak signal ceiling for normalization
- * @param {number} [options.maxPoints=1000] - Maximum points to pull into active layer
- * @param {boolean} [options.invertY=true] - Convert top-down SVG Y to Leaflet bottom-up Y
- * @param {number} [options.floorHeight=800] - Floor plan height in coordinate units
- * @returns {{
- *   points: Array<[number, number, number]>,
- *   telemetryRecords: Array<Object>,
- *   loading: boolean,
- *   error: Error | null,
- *   count: number
- * }}
  */
 export function useTelemetryData(options = {}) {
   const {
@@ -106,6 +104,8 @@ export function useTelemetryData(options = {}) {
     floorPlanId = null,
     minRssi = -100,
     maxRssi = -30,
+    minMbps = 0,
+    maxMbps = 50,
     maxPoints = 1000,
     invertY = true,
     floorHeight = FLOOR_PLAN_HEIGHT,
@@ -113,6 +113,7 @@ export function useTelemetryData(options = {}) {
 
   const [state, setState] = useState({
     points: [],
+    speedPoints: [],
     telemetryRecords: [],
     loading: true,
     error: null,
@@ -144,6 +145,7 @@ export function useTelemetryData(options = {}) {
         q,
         (snapshot) => {
           const formattedPoints = [];
+          const formattedSpeedPoints = [];
           const rawRecords = [];
 
           snapshot.forEach((docSnap) => {
@@ -159,8 +161,7 @@ export function useTelemetryData(options = {}) {
             const [rawY, x] = coords;
             const leafletLat = invertY ? svgYToLeafletLat(rawY, floorHeight) : rawY;
 
-            // Determine intensity: use pre-calculated weight/intensity if available,
-            // otherwise normalize from raw RSSI (dBm)
+            // 1. Signal Strength (RSSI dBm) intensity
             let intensity;
             if (typeof data.intensity === 'number' && !isNaN(data.intensity)) {
               intensity = Math.max(0.1, Math.min(1.0, data.intensity));
@@ -169,13 +170,22 @@ export function useTelemetryData(options = {}) {
             } else {
               intensity = normalizeRssiToIntensity(data.rssi, minRssi, maxRssi);
             }
-
-            // Format for Leaflet.heat: [lat, lng, intensity]
             formattedPoints.push([leafletLat, x, intensity]);
+
+            // 2. Internet Download Speed (Mbps) intensity (PB15)
+            if (typeof data.downloadMbps === 'number' && !isNaN(data.downloadMbps)) {
+              const speedIntensity = normalizeSpeedToIntensity(
+                data.downloadMbps,
+                minMbps,
+                maxMbps
+              );
+              formattedSpeedPoints.push([leafletLat, x, speedIntensity]);
+            }
           });
 
           setState({
             points: formattedPoints,
+            speedPoints: formattedSpeedPoints,
             telemetryRecords: rawRecords,
             loading: false,
             error: null,
@@ -202,14 +212,26 @@ export function useTelemetryData(options = {}) {
     return () => {
       unsubscribe();
     };
-  }, [collectionName, floorPlanId, minRssi, maxRssi, maxPoints, invertY, floorHeight]);
+  }, [
+    collectionName,
+    floorPlanId,
+    minRssi,
+    maxRssi,
+    minMbps,
+    maxMbps,
+    maxPoints,
+    invertY,
+    floorHeight,
+  ]);
 
   return {
     points: state.points,
+    speedPoints: state.speedPoints,
     telemetryRecords: state.telemetryRecords,
     loading: state.loading,
     error: state.error,
     count: state.points.length,
+    speedCount: state.speedPoints.length,
   };
 }
 

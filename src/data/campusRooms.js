@@ -1,5 +1,5 @@
 /**
- * Shared Campus Room Spatial Model & Signal Strength Thresholds
+ * Shared Campus Room Spatial Model, Signal Strength (dBm) & Internet Speed (Mbps) Thresholds
  * Matches whms_mobile (lib/models/campus_room.dart) and public/sample-floor-plan.svg (1000 x 800).
  */
 
@@ -146,7 +146,7 @@ export function roomToLeafletBounds(room, floorHeight = FLOOR_PLAN_HEIGHT) {
 }
 
 /**
- * Shared Signal Strength Metadata (SRS §3.1.4 & §3.3.1)
+ * Shared RF Signal Strength Metadata (SRS §3.1.4 & §3.3.1)
  * - Strong (Green #22c55e): >= -55 dBm
  * - Moderate (Yellow #eab308): -70 dBm to -56 dBm
  * - Weak (Orange #f97316): -85 dBm to -71 dBm
@@ -201,6 +201,61 @@ export const SIGNAL_CONDITIONS = {
 };
 
 /**
+ * Shared Internet Speed Metadata (PB15 & PB07)
+ * - Fast (Green #22c55e): >= 25.0 Mbps
+ * - Moderate (Yellow #eab308): 10.0 to 24.9 Mbps
+ * - Slow / Congested (Orange #f97316): 2.0 to 9.9 Mbps
+ * - Dead / Unusable (Red #ef4444): < 2.0 Mbps (or 0.0 Mbps offline timeout)
+ */
+export const SPEED_CONDITIONS = {
+  fast: {
+    key: 'fast',
+    label: 'Fast',
+    color: '#22c55e',
+    bgColor: '#dcfce7',
+    textColor: '#15803d',
+    borderColor: '#16a34a',
+    rangeText: '>= 25 Mbps',
+  },
+  moderate: {
+    key: 'moderate',
+    label: 'Moderate',
+    color: '#eab308',
+    bgColor: '#fef9c3',
+    textColor: '#a16207',
+    borderColor: '#ca8a04',
+    rangeText: '10–24.9 Mbps',
+  },
+  slow: {
+    key: 'slow',
+    label: 'Slow / Congested',
+    color: '#f97316',
+    bgColor: '#ffedd5',
+    textColor: '#c2410c',
+    borderColor: '#ea580c',
+    rangeText: '2–9.9 Mbps',
+  },
+  dead_zone: {
+    key: 'dead_zone',
+    label: 'No Throughput',
+    color: '#ef4444',
+    bgColor: '#fee2e2',
+    textColor: '#b91c1c',
+    borderColor: '#dc2626',
+    rangeText: '< 2 Mbps',
+  },
+  no_data: {
+    key: 'no_data',
+    label: 'No Speed Test',
+    color: '#94a3b8',
+    bgColor: '#f1f5f9',
+    textColor: '#475569',
+    borderColor: '#64748b',
+    rangeText: 'Untested',
+  },
+};
+
+/**
  * Classifies an RSSI value (dBm) into a shared signal condition object
  */
 export function classifyRssi(rssi) {
@@ -211,6 +266,19 @@ export function classifyRssi(rssi) {
   if (rssi >= -70) return SIGNAL_CONDITIONS.moderate;
   if (rssi >= -85) return SIGNAL_CONDITIONS.weak;
   return SIGNAL_CONDITIONS.dead_zone;
+}
+
+/**
+ * Classifies a Download Speed value (Mbps) into a shared speed condition object (PB15)
+ */
+export function classifySpeedMbps(mbps) {
+  if (typeof mbps !== 'number' || isNaN(mbps)) {
+    return SPEED_CONDITIONS.no_data;
+  }
+  if (mbps >= 25) return SPEED_CONDITIONS.fast;
+  if (mbps >= 10) return SPEED_CONDITIONS.moderate;
+  if (mbps >= 2) return SPEED_CONDITIONS.slow;
+  return SPEED_CONDITIONS.dead_zone;
 }
 
 /**
@@ -246,7 +314,7 @@ export function recordMatchesRoom(record, room) {
 }
 
 /**
- * Computes comprehensive room telemetry & manual report analytics for a given room
+ * Computes comprehensive room telemetry (RSSI dBm + Speed Mbps + Ping ms) & manual report analytics
  */
 export function computeRoomAnalytics(room, telemetryRecords = [], manualReports = []) {
   const roomTelemetry = telemetryRecords.filter((rec) => recordMatchesRoom(rec, room));
@@ -263,6 +331,47 @@ export function computeRoomAnalytics(room, telemetryRecords = [], manualReports 
           (
             validRssiRecords.reduce((sum, rec) => sum + rec.rssi, 0) / sampleCount
           ).toFixed(1)
+        )
+      : null;
+
+  // Compute Speed & Latency Metrics (PB15)
+  const validSpeedRecords = roomTelemetry.filter(
+    (rec) => typeof rec.downloadMbps === 'number' && !isNaN(rec.downloadMbps)
+  );
+  const speedSampleCount = validSpeedRecords.length;
+  const avgDownloadMbps =
+    speedSampleCount > 0
+      ? Number(
+          (
+            validSpeedRecords.reduce((sum, rec) => sum + rec.downloadMbps, 0) /
+            speedSampleCount
+          ).toFixed(1)
+        )
+      : null;
+
+  const validLatencyRecords = roomTelemetry.filter(
+    (rec) =>
+      (typeof rec.latencyMs === 'number' && !isNaN(rec.latencyMs)) ||
+      (typeof rec.pingMs === 'number' && !isNaN(rec.pingMs))
+  );
+  const avgLatencyMs =
+    validLatencyRecords.length > 0
+      ? Math.round(
+          validLatencyRecords.reduce(
+            (sum, rec) => sum + (rec.latencyMs ?? rec.pingMs),
+            0
+          ) / validLatencyRecords.length
+        )
+      : null;
+
+  const validLinkSpeedRecords = roomTelemetry.filter(
+    (rec) => typeof rec.linkSpeedMbps === 'number' && !isNaN(rec.linkSpeedMbps)
+  );
+  const avgLinkSpeedMbps =
+    validLinkSpeedRecords.length > 0
+      ? Math.round(
+          validLinkSpeedRecords.reduce((sum, rec) => sum + rec.linkSpeedMbps, 0) /
+            validLinkSpeedRecords.length
         )
       : null;
 
@@ -287,7 +396,7 @@ export function computeRoomAnalytics(room, telemetryRecords = [], manualReports 
     return timeB - timeA;
   });
 
-  // Determine overall signal condition
+  // Determine overall RF signal condition
   let condition = SIGNAL_CONDITIONS.no_data;
   if (avgRssi !== null) {
     condition = classifyRssi(avgRssi);
@@ -296,12 +405,28 @@ export function computeRoomAnalytics(room, telemetryRecords = [], manualReports 
     condition = classifyManualQuality(latestQuality);
   }
 
+  // Determine Internet Speed condition (PB15)
+  const speedCondition = classifySpeedMbps(avgDownloadMbps);
+
+  // Detect "Strong RF Signal, Slow Internet" congestion anomaly
+  const isCongested =
+    avgRssi !== null &&
+    avgRssi >= -68 &&
+    avgDownloadMbps !== null &&
+    avgDownloadMbps < 5.0;
+
   return {
     room,
     sampleCount,
     avgRssi,
+    speedSampleCount,
+    avgDownloadMbps,
+    avgLatencyMs,
+    avgLinkSpeedMbps,
     strongestAp,
     manualReports: sortedReports,
     condition,
+    speedCondition,
+    isCongested,
   };
 }
