@@ -10,7 +10,8 @@ import { svgYToLeafletLat } from './data/campusRooms';
 import './App.css';
 
 // Sample telemetry records matching exact whms_mobile schema & 5th Floor SVG coordinates
-const DEMO_TELEMETRY_RECORDS = [
+// eslint-disable-next-line react-refresh/only-export-components
+export const DEMO_TELEMETRY_RECORDS = [
   // Room 501 (center x: 190, y: 150) -> Moderate signal (-62 dBm)
   {
     recordId: 'demo-tel-1',
@@ -380,7 +381,7 @@ function App() {
             path="/access-points"
             element={
               <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '24px 16px' }}>
-                <AccessPointManager />
+                <AccessPointManager sampleTelemetryRecords={DEMO_TELEMETRY_RECORDS} />
               </div>
             }
           />
