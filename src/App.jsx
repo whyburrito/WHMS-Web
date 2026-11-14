@@ -377,37 +377,40 @@ function DashboardView() {
           {null}
         </AdminOnlyGate>
       ) : (
-        <section>
-          <div style={{ marginBottom: '12px' }}>
-            <h2 style={{ margin: 0, fontSize: '18px', color: '#1e293b' }}>
-              Live Floor Plan Heat Map &amp; Dual-Metric Room Inspector (dBm + Mbps)
-            </h2>
-            <span style={{ fontSize: '13px', color: '#64748b' }}>
-              Toggle between Signal Strength (RSSI dBm) and Internet Speed (Download Mbps), or click
-              any room to inspect its BSSID, throughput, and community reports.
-            </span>
-          </div>
+        <>
+          <section>
+            <div style={{ marginBottom: '12px' }}>
+              <h2 style={{ margin: 0, fontSize: '18px', color: '#1e293b' }}>
+                Live Floor Plan Heat Map &amp; Dual-Metric Room Inspector (dBm + Mbps)
+              </h2>
+              <span style={{ fontSize: '13px', color: '#64748b' }}>
+                Toggle between Signal Strength (RSSI dBm) and Internet Speed (Download Mbps), or click
+                any room to inspect its BSSID, throughput, and community reports.
+              </span>
+            </div>
 
-          <HeatMapDashboard
-            floorPlanUrl="/sample-floor-plan.svg"
-            floorPlanBounds={[
-              [0, 0],
-              [800, 1000],
-            ]}
-            floorPlanId="campus-building-fl5"
-            points={useSampleData ? demoPoints : null}
-            speedPoints={useSampleData ? demoSpeedPoints : null}
+            <HeatMapDashboard
+              floorPlanUrl="/sample-floor-plan.svg"
+              floorPlanBounds={[
+                [0, 0],
+                [800, 1000],
+              ]}
+              floorPlanId="campus-building-fl5"
+              points={useSampleData ? demoPoints : null}
+              speedPoints={useSampleData ? demoSpeedPoints : null}
+              telemetryRecords={useSampleData ? DEMO_TELEMETRY_RECORDS : null}
+              manualReports={useSampleData ? DEMO_MANUAL_REPORTS : null}
+              height="620px"
+            />
+          </section>
+
+          {/* Wi-Fi Coverage Reports & Export Section (PB12) */}
+          <CoverageReportsPanel
             telemetryRecords={useSampleData ? DEMO_TELEMETRY_RECORDS : null}
             manualReports={useSampleData ? DEMO_MANUAL_REPORTS : null}
-            height="620px"
           />
-        </section>
+        </>
       )}
-      {/* Wi-Fi Coverage Reports & Export Section (PB12) */}
- <CoverageReportsPanel
-   telemetryRecords={useSampleData ? DEMO_TELEMETRY_RECORDS : null}
-   manualReports={useSampleData ? DEMO_MANUAL_REPORTS : null}
- />
     </div>
   );
 }

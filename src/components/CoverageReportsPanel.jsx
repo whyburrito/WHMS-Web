@@ -122,40 +122,68 @@ export function CoverageReportsPanel({
       return FIFTH_FLOOR_ROOMS;
     }
 
-    const dynamicRoomNames = new Set();
-    filteredTelemetry.forEach((r) => {
-      if (r.room) dynamicRoomNames.add(r.room);
-    });
-    filteredReports.forEach((r) => {
-      if (r.room) dynamicRoomNames.add(r.room);
-    });
+    const knownFifthFloorNames = new Set(
+      FIFTH_FLOOR_ROOMS.map((r) => r.name.toLowerCase())
+    );
+    const dynamicRoomEntries = new Map();
 
-    if (selectedFloorId === 'all' && dynamicRoomNames.size === 0) {
-      return FIFTH_FLOOR_ROOMS;
+    const collectDynamicRoom = (rec) => {
+      if (!rec.room) return;
+      const roomName = rec.room.trim();
+      if (!roomName) return;
+      const key = roomName.toLowerCase();
+      if (selectedFloorId === 'all' && knownFifthFloorNames.has(key)) {
+        return;
+      }
+      if (!dynamicRoomEntries.has(key)) {
+        dynamicRoomEntries.set(key, {
+          name: roomName,
+          floor: rec.floor || activeFloorMeta.floorLabel,
+          floorPlanId: rec.floorPlanId || selectedFloorId,
+        });
+      }
+    };
+
+    filteredTelemetry.forEach(collectDynamicRoom);
+    filteredReports.forEach(collectDynamicRoom);
+
+    const dynamicRooms = Array.from(dynamicRoomEntries.values()).map((entry, index) => ({
+      id: `dynamic-room-${index}`,
+      name: entry.name,
+      subtitle: 'Discovered Zone',
+      floor: entry.floor,
+      floorPlanId: entry.floorPlanId,
+    }));
+
+    if (selectedFloorId === 'all') {
+      return [...FIFTH_FLOOR_ROOMS, ...dynamicRooms];
     }
 
-    return Array.from(dynamicRoomNames).map((name, index) => ({
-      id: `dynamic-room-${index}`,
-      name,
-      subtitle: 'Discovered Zone',
-      floor: activeFloorMeta.floorLabel,
-      floorPlanId: selectedFloorId,
-    }));
+    return dynamicRooms;
   }, [selectedFloorId, filteredTelemetry, filteredReports, activeFloorMeta]);
 
   // Compute per-room coverage summary rows (RSSI, Download Mbps, Ping ms, Strongest BSSID)
   const roomSummaries = useMemo(() => {
+    const matchesRoom = (rec, room) => {
+      const hasSpatialBounds = typeof room.left === 'number' && typeof room.top === 'number';
+      if (hasSpatialBounds) {
+        if (
+          room.floorPlanId &&
+          rec.floorPlanId &&
+          rec.floorPlanId !== room.floorPlanId
+        ) {
+          return false;
+        }
+        return recordMatchesRoom(rec, room);
+      }
+      return (rec.room || '').trim().toLowerCase() === room.name.toLowerCase();
+    };
+
     return roomsForFloor.map((room) => {
-      const roomTelemetry = filteredTelemetry.filter((rec) =>
-        selectedFloorId === 'campus-building-fl5'
-          ? recordMatchesRoom(rec, room)
-          : (rec.room || '').trim().toLowerCase() === room.name.toLowerCase()
-      );
-      const roomReports = filteredReports.filter((rep) =>
-        selectedFloorId === 'campus-building-fl5'
-          ? recordMatchesRoom(rep, room)
-          : (rep.room || '').trim().toLowerCase() === room.name.toLowerCase()
-      );
+      const roomTelemetry = filteredTelemetry.filter((rec) => matchesRoom(rec, room));
+      const roomReports = filteredReports
+        .filter((rep) => matchesRoom(rep, room))
+        .sort((a, b) => (getRecordTimeMs(b) || 0) - (getRecordTimeMs(a) || 0));
 
       const validRssi = roomTelemetry.filter(
         (r) => typeof r.rssi === 'number' && !isNaN(r.rssi)
@@ -227,7 +255,7 @@ export function CoverageReportsPanel({
         conditionLabel: condition.label,
       };
     });
-  }, [roomsForFloor, filteredTelemetry, filteredReports, selectedFloorId, activeFloorMeta]);
+  }, [roomsForFloor, filteredTelemetry, filteredReports, activeFloorMeta]);
 
   // Compute overall floor/selection KPI metrics
   const floorMetrics = useMemo(() => {
