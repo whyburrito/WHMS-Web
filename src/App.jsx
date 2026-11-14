@@ -6,6 +6,7 @@ import { AdminLogin } from './components/AdminLogin';
 import { AdminOnlyGate } from './components/AuthGuards';
 import { HeatMapDashboard } from './components/HeatMapDashboard';
 import { CoverageReportsPanel } from './components/CoverageReportsPanel';
+import { MeasurementHistoryTable } from './components/MeasurementHistoryTable';
 import {
   normalizeRssiToIntensity,
   normalizeSpeedToIntensity,
@@ -409,6 +410,12 @@ function DashboardView() {
             telemetryRecords={useSampleData ? DEMO_TELEMETRY_RECORDS : null}
             manualReports={useSampleData ? DEMO_MANUAL_REPORTS : null}
           />
+
+          {/* Measurement History & Audit Log (PB13) */}
+       <MeasurementHistoryTable
+         telemetryRecords={useSampleData ? DEMO_TELEMETRY_RECORDS : null}
+         manualReports={useSampleData ? DEMO_MANUAL_REPORTS : null}
+       />
         </>
       )}
     </div>
