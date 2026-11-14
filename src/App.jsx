@@ -5,6 +5,7 @@ import { useAuth } from './context/useAuth';
 import { AdminLogin } from './components/AdminLogin';
 import { AdminOnlyGate } from './components/AuthGuards';
 import { HeatMapDashboard } from './components/HeatMapDashboard';
+import { CoverageReportsPanel } from './components/CoverageReportsPanel';
 import {
   normalizeRssiToIntensity,
   normalizeSpeedToIntensity,
@@ -402,6 +403,11 @@ function DashboardView() {
           />
         </section>
       )}
+      {/* Wi-Fi Coverage Reports & Export Section (PB12) */}
+ <CoverageReportsPanel
+   telemetryRecords={useSampleData ? DEMO_TELEMETRY_RECORDS : null}
+   manualReports={useSampleData ? DEMO_MANUAL_REPORTS : null}
+ />
     </div>
   );
 }
