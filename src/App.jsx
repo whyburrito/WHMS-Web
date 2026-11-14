@@ -4,6 +4,7 @@ import { AuthProvider } from './context/AuthProvider';
 import { AdminLogin } from './components/AdminLogin';
 import { AdminOnlyGate } from './components/AuthGuards';
 import { HeatMapDashboard } from './components/HeatMapDashboard';
+import { CoverageReportsPanel } from './components/CoverageReportsPanel';
 import { normalizeRssiToIntensity } from './hooks/useTelemetryData';
 import { svgYToLeafletLat } from './data/campusRooms';
 import './App.css';
@@ -350,6 +351,12 @@ function DashboardView() {
           height="620px"
         />
       </section>
+
+      {/* Wi-Fi Coverage Reports & Export Section (PB12) */}
+      <CoverageReportsPanel
+        telemetryRecords={useSampleData ? DEMO_TELEMETRY_RECORDS : null}
+        manualReports={useSampleData ? DEMO_MANUAL_REPORTS : null}
+      />
     </div>
   );
 }
