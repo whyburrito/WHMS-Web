@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   collection,
   query,
@@ -6,232 +6,250 @@ import {
   limit,
   onSnapshot,
 } from 'firebase/firestore';
-import { db } from '../firebaseConfig.js';
-import { FLOOR_PLAN_HEIGHT, svgYToLeafletLat } from '../data/campusRooms.js';
 
-/**
- * Normalizes Wi-Fi RSSI (dBm) to an intensity ratio [0.1, 1.0] for Leaflet.heat
- * Typical Wi-Fi RSSI range: -100 dBm (dead zone) to -30 dBm (excellent signal)
- *
- * @param {number} rssi - Raw RSSI reading in dBm
- * @param {number} minRssi - Minimum expected dBm threshold (dead zone baseline)
- * @param {number} maxRssi - Maximum expected dBm threshold (max signal strength)
- * @returns {number} Normalized intensity between 0.1 and 1.0
- */
+import { db } from '../firebaseConfig.js';
+import {
+  FLOOR_PLAN_HEIGHT,
+  FLOOR_PLAN_WIDTH,
+  svgYToLeafletLat,
+} from '../data/campusRooms.js';
+
 export function normalizeRssiToIntensity(rssi, minRssi = -100, maxRssi = -30) {
-  if (typeof rssi !== 'number' || isNaN(rssi)) {
-    return 0.5; // neutral fallback
-  }
-  const clamped = Math.max(minRssi, Math.min(maxRssi, rssi));
+  const value = Number(rssi);
+  if (
+    rssi === null || rssi === undefined || rssi === '' ||
+    !Number.isFinite(value) ||
+    !Number.isFinite(minRssi) ||
+    !Number.isFinite(maxRssi) ||
+    maxRssi <= minRssi
+  ) return 0.1;
+
+  const clamped = Math.max(minRssi, Math.min(maxRssi, value));
   const normalized = (clamped - minRssi) / (maxRssi - minRssi);
-  // Ensure a minimal radius visibility for even weak dead-zone signals
-  return Math.max(0.1, Math.min(1.0, Number(normalized.toFixed(3))));
+  return Math.max(0.1, Math.min(1, Number(normalized.toFixed(3))));
 }
 
-/**
- * Normalizes Internet Download Speed (Mbps) to an intensity ratio [0.1, 1.0] for Leaflet.heat (PB15)
- * Typical campus speed range: 0 Mbps (dead zone / timeout) to 50+ Mbps (fast throughput)
- *
- * @param {number} mbps - Measured download speed in Mbps
- * @param {number} minMbps - Minimum throughput baseline (0 Mbps)
- * @param {number} maxMbps - Target peak throughput ceiling (default 50 Mbps)
- * @returns {number} Normalized intensity between 0.1 and 1.0
- */
 export function normalizeSpeedToIntensity(mbps, minMbps = 0, maxMbps = 50) {
-  if (typeof mbps !== 'number' || isNaN(mbps)) {
+  const value = Number(mbps);
+  if (
+    mbps === null ||
+    mbps === undefined ||
+    mbps === '' ||
+    !Number.isFinite(value)
+  ) {
     return 0.1;
   }
-  const clamped = Math.max(minMbps, Math.min(maxMbps, mbps));
+  const clamped = Math.max(minMbps, Math.min(maxMbps, value));
   const normalized = (clamped - minMbps) / (maxMbps - minMbps);
-  return Math.max(0.1, Math.min(1.0, Number(normalized.toFixed(3))));
+  return Math.max(0.1, Math.min(1, Number(normalized.toFixed(3))));
 }
 
 /**
- * Resolves coordinate tuple [y, x] from various possible telemetry data schemas
- * Supports nested location objects, flat (x, y) or (lat, lng), and coordinate arrays.
- *
- * @param {Object} data - Document data from Firestore
- * @returns {[number, number] | null} [y, x] coordinate pair or null if invalid
+ * Converts filtered telemetry records into Leaflet.heat [lat, lng, intensity] tuples
+ * for either 'rssi' (dBm) or 'speed' (Mbps).
  */
-export function extractCoordinates(data) {
-  if (!data) return null;
+export function buildHeatPointsFromRecords(
+  records = [],
+  {
+    metricMode = 'rssi',
+    minRssi = -100,
+    maxRssi = -30,
+    invertY = true,
+    floorHeight = FLOOR_PLAN_HEIGHT,
+    floorWidth = FLOOR_PLAN_WIDTH,
+  } = {}
+) {
+  const points = [];
 
-  // 1. Nested location object
-  if (data.location && typeof data.location === 'object') {
-    const loc = data.location;
-    if (typeof loc.y === 'number' && typeof loc.x === 'number') {
-      return [loc.y, loc.x];
-    }
-    if (typeof loc.lat === 'number' && typeof loc.lng === 'number') {
-      return [loc.lat, loc.lng];
-    }
-    if (typeof loc.latitude === 'number' && typeof loc.longitude === 'number') {
-      return [loc.latitude, loc.longitude];
-    }
+  for (const data of records) {
+    const coordinate = getCoordinateInfo(data);
+    if (!coordinate || coordinate.coordinateType !== 'svg') continue;
+
+    const { x, y } = coordinate;
+    if (x < 0 || x > floorWidth || y < 0 || y > floorHeight) continue;
+
+    const lat = invertY ? svgYToLeafletLat(y, floorHeight) : y;
+
+    const intensity =
+      metricMode === 'speed'
+        ? normalizeSpeedToIntensity(data.downloadMbps)
+        : normalizeRssiToIntensity(data.rssi, minRssi, maxRssi);
+
+    points.push([lat, x, intensity]);
   }
 
-  // 2. Flat coordinates
-  if (typeof data.y === 'number' && typeof data.x === 'number') {
-    return [data.y, data.x];
+  return points;
+}
+
+function toFiniteNumber(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) {
+    return Number(value);
   }
-  if (typeof data.lat === 'number' && typeof data.lng === 'number') {
-    return [data.lat, data.lng];
-  }
-  if (typeof data.latitude === 'number' && typeof data.longitude === 'number') {
-    return [data.latitude, data.longitude];
+  return null;
+}
+
+function getCoordinateInfo(data) {
+  if (!data || typeof data !== 'object') return null;
+
+  const location = data.location && typeof data.location === 'object'
+    ? data.location
+    : null;
+
+  if (location) {
+    const x = toFiniteNumber(location.x);
+    const y = toFiniteNumber(location.y);
+    if (x !== null && y !== null) return { x, y, coordinateType: 'svg' };
+
+    const lat = toFiniteNumber(location.lat ?? location.latitude);
+    const lng = toFiniteNumber(location.lng ?? location.longitude);
+    if (lat !== null && lng !== null) return { x: lng, y: lat, coordinateType: 'geographic' };
   }
 
-  // 3. Coordinate array [y, x] or [lat, lng]
+  const x = toFiniteNumber(data.x);
+  const y = toFiniteNumber(data.y);
+  if (x !== null && y !== null) return { x, y, coordinateType: 'svg' };
+
+  const lat = toFiniteNumber(data.lat ?? data.latitude);
+  const lng = toFiniteNumber(data.lng ?? data.longitude);
+  if (lat !== null && lng !== null) return { x: lng, y: lat, coordinateType: 'geographic' };
+
   if (Array.isArray(data.coordinates) && data.coordinates.length >= 2) {
-    const [y, x] = data.coordinates;
-    if (typeof y === 'number' && typeof x === 'number') {
-      return [y, x];
-    }
+    const first = toFiniteNumber(data.coordinates[0]);
+    const second = toFiniteNumber(data.coordinates[1]);
+    if (first !== null && second !== null) return { x: second, y: first, coordinateType: 'svg' };
   }
 
   return null;
 }
 
-/**
- * Custom Firestore listener hook for real-time Wi-Fi telemetry & speed ingestion (PB04, PB07, PB15)
- * Retrieves telemetry data points and formats them into Leaflet heat coordinates for both
- * Signal Strength (dBm) and Internet Speed (Mbps):
- * [[leafletLat, leafletLng, intensity], ...]
- */
+export function extractCoordinates(data) {
+  const info = getCoordinateInfo(data);
+  return info?.coordinateType === 'svg' ? [info.y, info.x] : null;
+}
+
 export function useTelemetryData(options = {}) {
   const {
     collectionName = 'telemetry',
     floorPlanId = null,
     minRssi = -100,
     maxRssi = -30,
-    minMbps = 0,
-    maxMbps = 50,
     maxPoints = 1000,
     invertY = true,
     floorHeight = FLOOR_PLAN_HEIGHT,
+    floorWidth = FLOOR_PLAN_WIDTH,
   } = options;
 
   const [state, setState] = useState({
     points: [],
-    speedPoints: [],
     telemetryRecords: [],
     loading: true,
     error: null,
+    invalidCoordinateCount: 0,
+    outOfBoundsCount: 0,
+    geographicCoordinateCount: 0,
   });
 
   useEffect(() => {
+    let active = true;
     let unsubscribe = () => {};
 
+    setState(previous => ({ ...previous, loading: true, error: null }));
+
     try {
-      const colRef = collection(db, collectionName);
-      const queryConstraints = [];
-
-      // Filter by floorPlanId if specified
-      if (floorPlanId) {
-        queryConstraints.push(where('floorPlanId', '==', floorPlanId));
+      const constraints = [];
+      if (floorPlanId) constraints.push(where('floorPlanId', '==', floorPlanId));
+      if (Number.isFinite(maxPoints) && maxPoints > 0) {
+        constraints.push(limit(Math.floor(maxPoints)));
       }
 
-      if (maxPoints) {
-        queryConstraints.push(limit(maxPoints));
-      }
+      const telemetryQuery = query(collection(db, collectionName), ...constraints);
 
-      const q =
-        queryConstraints.length > 0
-          ? query(colRef, ...queryConstraints)
-          : query(colRef);
-
-      // Attach real-time Firestore snapshot listener
       unsubscribe = onSnapshot(
-        q,
-        (snapshot) => {
-          const formattedPoints = [];
-          const formattedSpeedPoints = [];
-          const rawRecords = [];
+        telemetryQuery,
+        snapshot => {
+          if (!active) return;
 
-          snapshot.forEach((docSnap) => {
-            const data = docSnap.data();
-            const id = docSnap.id;
-            rawRecords.push({ id, ...data });
+          const points = [];
+          const records = [];
+          let invalidCoordinateCount = 0;
+          let outOfBoundsCount = 0;
+          let geographicCoordinateCount = 0;
 
-            const coords = extractCoordinates(data);
-            if (!coords) {
-              return; // Skip records without valid spatial positioning
+          snapshot.forEach(docSnapshot => {
+            const data = docSnapshot.data();
+            const record = { ...data, id: docSnapshot.id };
+            records.push(record);
+
+            const coordinate = getCoordinateInfo(data);
+            if (!coordinate) {
+              invalidCoordinateCount += 1;
+              return;
             }
 
-            const [rawY, x] = coords;
-            const leafletLat = invertY ? svgYToLeafletLat(rawY, floorHeight) : rawY;
-
-            // 1. Signal Strength (RSSI dBm) intensity
-            let intensity;
-            if (typeof data.intensity === 'number' && !isNaN(data.intensity)) {
-              intensity = Math.max(0.1, Math.min(1.0, data.intensity));
-            } else if (typeof data.weight === 'number' && !isNaN(data.weight)) {
-              intensity = Math.max(0.1, Math.min(1.0, data.weight));
-            } else {
-              intensity = normalizeRssiToIntensity(data.rssi, minRssi, maxRssi);
+            if (coordinate.coordinateType !== 'svg') {
+              geographicCoordinateCount += 1;
+              return;
             }
-            formattedPoints.push([leafletLat, x, intensity]);
 
-            // 2. Internet Download Speed (Mbps) intensity (PB15)
-            if (typeof data.downloadMbps === 'number' && !isNaN(data.downloadMbps)) {
-              const speedIntensity = normalizeSpeedToIntensity(
-                data.downloadMbps,
-                minMbps,
-                maxMbps
-              );
-              formattedSpeedPoints.push([leafletLat, x, speedIntensity]);
+            const { x, y } = coordinate;
+            if (x < 0 || x > floorWidth || y < 0 || y > floorHeight) {
+              outOfBoundsCount += 1;
+              return;
             }
+
+            const lat = invertY ? svgYToLeafletLat(y, floorHeight) : y;
+            const storedIntensity = toFiniteNumber(data.intensity);
+            const storedWeight = toFiniteNumber(data.weight);
+            const intensity = storedIntensity !== null
+              ? Math.max(0.1, Math.min(1, storedIntensity))
+              : storedWeight !== null
+                ? Math.max(0.1, Math.min(1, storedWeight))
+                : normalizeRssiToIntensity(data.rssi, minRssi, maxRssi);
+
+            // Leaflet.heat expects [Leaflet Y/latitude, X/longitude, intensity].
+            points.push([lat, x, intensity]);
           });
 
           setState({
-            points: formattedPoints,
-            speedPoints: formattedSpeedPoints,
-            telemetryRecords: rawRecords,
+            points,
+            telemetryRecords: records,
             loading: false,
             error: null,
+            invalidCoordinateCount,
+            outOfBoundsCount,
+            geographicCoordinateCount,
           });
         },
-        (err) => {
-          console.error('Firestore telemetry listener error:', err);
-          setState((prev) => ({
-            ...prev,
-            loading: false,
-            error: err,
-          }));
+        error => {
+          console.error('Firestore telemetry listener error:', error);
+          if (active) setState(previous => ({ ...previous, loading: false, error }));
         }
       );
-    } catch (err) {
-      console.error('Failed to initialize telemetry Firestore query:', err);
-      setState((prev) => ({
-        ...prev,
-        loading: false,
-        error: err,
-      }));
+    } catch (error) {
+      console.error('Failed to initialize telemetry Firestore query:', error);
+      if (active) setState(previous => ({ ...previous, loading: false, error }));
     }
 
     return () => {
+      active = false;
       unsubscribe();
     };
   }, [
-    collectionName,
-    floorPlanId,
-    minRssi,
-    maxRssi,
-    minMbps,
-    maxMbps,
-    maxPoints,
-    invertY,
-    floorHeight,
+    collectionName, floorPlanId, minRssi, maxRssi, maxPoints,
+    invertY, floorHeight, floorWidth,
   ]);
 
   return {
     points: state.points,
-    speedPoints: state.speedPoints,
     telemetryRecords: state.telemetryRecords,
     loading: state.loading,
     error: state.error,
-    count: state.points.length,
-    speedCount: state.speedPoints.length,
+    count: state.telemetryRecords.length,
+    pointCount: state.points.length,
+    invalidCoordinateCount: state.invalidCoordinateCount,
+    outOfBoundsCount: state.outOfBoundsCount,
+    geographicCoordinateCount: state.geographicCoordinateCount,
   };
 }
 
