@@ -55,7 +55,7 @@ import floorPlanRoutes from "./routes/floorPlanRoutes.js";
 
 app.use("/api/floor-plans", floorPlanRoutes);
 
-app.use((error, req, res, next) => {
+app.use((error, req, res, _next) => {
   console.error("Server error:", error.message);
 
   if (error instanceof Error && error.name === "MulterError") {

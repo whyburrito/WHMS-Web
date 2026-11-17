@@ -2,6 +2,10 @@
 .env
 .env.*
 !.env.example
+*serviceAccountKey*.json
+server/private/
+server/uploads/
+Microsoft/
 
 # Project documentation (kept local only)
 /docs/

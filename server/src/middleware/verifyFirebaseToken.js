@@ -1,4 +1,4 @@
-import { auth } from "../config/firebaseAdmin.js";
+import { auth, db } from "../config/firebaseAdmin.js";
 
 export const verifyFirebaseToken = async (req, res, next) => {
     try{
@@ -21,10 +21,24 @@ export const verifyFirebaseToken = async (req, res, next) => {
     }
 }
 
-export function requireAdmin(req, res, next) {
-    if(!req.user?.admin){
-        return res.status(403).json({ message: "Admin access required" });
+export async function requireAdmin(req, res, next) {
+    if (req.user?.admin === true) {
+        return next();
     }
 
-    next();
+    try {
+        if (req.user?.uid) {
+            const userDoc = await db.collection("users").doc(req.user.uid).get();
+            if (userDoc.exists) {
+                const data = userDoc.data();
+                if (data?.role === "admin" || data?.isAdmin === true) {
+                    return next();
+                }
+            }
+        }
+    } catch (error) {
+        console.error("Admin role verification error:", error.message);
+    }
+
+    return res.status(403).json({ message: "Admin access required" });
 }

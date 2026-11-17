@@ -1,7 +1,7 @@
-
 import { auth } from "../firebaseConfig";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
 async function getAuthHeaders() {
   const user = auth.currentUser;
@@ -73,13 +73,19 @@ export async function deleteFloorPlan(id) {
 }
 
 export function getFloorPlanImageUrl(fileUrl) {
-  const apiUrl = import.meta.env.VITE_API_BASE_URL;
-
-  if (!apiUrl || !fileUrl) {
-    throw new Error("Missing API URL or floor-plan file URL.");
+  if (!fileUrl) {
+    return "/sample-floor-plan.svg";
   }
 
-  const apiOrigin = new URL(apiUrl).origin;
+  if (
+    /^https?:\/\//i.test(fileUrl) ||
+    fileUrl.startsWith("data:") ||
+    !fileUrl.startsWith("/uploads/")
+  ) {
+    return fileUrl;
+  }
+
+  const apiOrigin = new URL(API_BASE_URL).origin;
 
   return new URL(fileUrl, apiOrigin).toString();
 }
