@@ -28,6 +28,7 @@ export function normalizeRssiToIntensity(rssi, minRssi = -100, maxRssi = -30) {
   return Math.max(0.1, Math.min(1.0, Number(normalized.toFixed(3))));
 }
 
+<<<<<<< Updated upstream
 /**
  * Normalizes Internet Download Speed (Mbps) to an intensity ratio [0.1, 1.0] for Leaflet.heat (PB15)
  * Typical campus speed range: 0 Mbps (dead zone / timeout) to 50+ Mbps (fast throughput)
@@ -40,6 +41,64 @@ export function normalizeRssiToIntensity(rssi, minRssi = -100, maxRssi = -30) {
 export function normalizeSpeedToIntensity(mbps, minMbps = 0, maxMbps = 50) {
   if (typeof mbps !== 'number' || isNaN(mbps)) {
     return 0.1;
+=======
+export function normalizeSpeedToIntensity(mbps, minMbps = 0, maxMbps = 50) {
+  const value = Number(mbps);
+  if (
+    mbps === null ||
+    mbps === undefined ||
+    mbps === '' ||
+    !Number.isFinite(value)
+  ) {
+    return 0.1;
+  }
+  const clamped = Math.max(minMbps, Math.min(maxMbps, value));
+  const normalized = (clamped - minMbps) / (maxMbps - minMbps);
+  return Math.max(0.1, Math.min(1, Number(normalized.toFixed(3))));
+}
+
+/**
+ * Converts filtered telemetry records into Leaflet.heat [lat, lng, intensity] tuples
+ * for either 'rssi' (dBm) or 'speed' (Mbps).
+ */
+export function buildHeatPointsFromRecords(
+  records = [],
+  {
+    metricMode = 'rssi',
+    minRssi = -100,
+    maxRssi = -30,
+    invertY = true,
+    floorHeight = FLOOR_PLAN_HEIGHT,
+    floorWidth = FLOOR_PLAN_WIDTH,
+  } = {}
+) {
+  const points = [];
+
+  for (const data of records) {
+    const coordinate = getCoordinateInfo(data);
+    if (!coordinate || coordinate.coordinateType !== 'svg') continue;
+
+    const { x, y } = coordinate;
+    if (x < 0 || x > floorWidth || y < 0 || y > floorHeight) continue;
+
+    const lat = invertY ? svgYToLeafletLat(y, floorHeight) : y;
+
+    const intensity =
+      metricMode === 'speed'
+        ? normalizeSpeedToIntensity(data.downloadMbps)
+        : normalizeRssiToIntensity(data.rssi, minRssi, maxRssi);
+
+    points.push([lat, x, intensity]);
+  }
+
+  return points;
+}
+
+function toFiniteNumber(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) {
+    return Number(value);
+>>>>>>> Stashed changes
   }
   const clamped = Math.max(minMbps, Math.min(maxMbps, mbps));
   const normalized = (clamped - minMbps) / (maxMbps - minMbps);

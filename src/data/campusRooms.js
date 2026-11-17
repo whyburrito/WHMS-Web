@@ -122,10 +122,13 @@ export const FIFTH_FLOOR_ROOMS = [
   },
 ];
 
+<<<<<<< Updated upstream
 /**
  * Converts a top-down SVG Y coordinate (0 at top, floorHeight at bottom)
  * into Leaflet L.CRS.Simple latitude (0 at bottom, floorHeight at top).
  */
+=======
+>>>>>>> Stashed changes
 export function svgYToLeafletLat(svgY, floorHeight = FLOOR_PLAN_HEIGHT) {
   return floorHeight - svgY;
 }
@@ -200,6 +203,7 @@ export const SIGNAL_CONDITIONS = {
   },
 };
 
+<<<<<<< Updated upstream
 /**
  * Shared Internet Speed Metadata (PB15 & PB07)
  * - Fast (Green #22c55e): >= 25.0 Mbps
@@ -257,6 +261,90 @@ export const SPEED_CONDITIONS = {
 
 /**
  * Classifies an RSSI value (dBm) into a shared signal condition object
+=======
+export const SPEED_CONDITIONS = {
+  strong: {
+    key: "strong",
+    label: "Fast",
+    color: "#22c55e",
+    bgColor: "#dcfce7",
+    textColor: "#15803d",
+    borderColor: "#16a34a",
+    rangeText: ">= 25.0 Mbps",
+  },
+  moderate: {
+    key: "moderate",
+    label: "Moderate",
+    color: "#eab308",
+    bgColor: "#fef9c3",
+    textColor: "#a16207",
+    borderColor: "#ca8a04",
+    rangeText: "10.0 - 24.9 Mbps",
+  },
+  weak: {
+    key: "weak",
+    label: "Slow / Congested",
+    color: "#f97316",
+    bgColor: "#ffedd5",
+    textColor: "#c2410c",
+    borderColor: "#ea580c",
+    rangeText: "2.0 - 9.9 Mbps",
+  },
+  dead_zone: {
+    key: "dead_zone",
+    label: "No Throughput",
+    color: "#ef4444",
+    bgColor: "#fee2e2",
+    textColor: "#b91c1c",
+    borderColor: "#dc2626",
+    rangeText: "< 2.0 Mbps",
+  },
+  no_data: {
+    key: "no_data",
+    label: "No Data",
+    color: "#94a3b8",
+    bgColor: "#f1f5f9",
+    textColor: "#475569",
+    borderColor: "#64748b",
+    rangeText: "Unscanned",
+  },
+};
+
+export function classifySpeed(mbps) {
+  if (typeof mbps !== "number" || isNaN(mbps)) {
+    return SPEED_CONDITIONS.no_data;
+  }
+  if (mbps >= 25.0) return SPEED_CONDITIONS.strong;
+  if (mbps >= 10.0) return SPEED_CONDITIONS.moderate;
+  if (mbps >= 2.0) return SPEED_CONDITIONS.weak;
+  return SPEED_CONDITIONS.dead_zone;
+}
+
+/**
+ * Maps manual report quality strings to Leaflet.heat intensity (0.1 - 1.0)
+ * matching DEFAULT_HEAT_GRADIENT in HeatMapDashboard.jsx
+ */
+export function manualQualityToIntensity(quality) {
+  const normalized = String(quality || "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, "_");
+  switch (normalized) {
+    case "strong":
+      return 0.95;
+    case "moderate":
+      return 0.6;
+    case "weak":
+      return 0.35;
+    case "dead_zone":
+      return 0.15;
+    default:
+      return 0.5;
+  }
+}
+
+/* Classifies an RSSI value (dBm) into a shared signal condition object
+>>>>>>> Stashed changes
  */
 export function classifyRssi(rssi) {
   if (typeof rssi !== 'number' || isNaN(rssi)) {
@@ -288,12 +376,20 @@ export function classifyManualQuality(quality) {
   if (!quality || typeof quality !== 'string') {
     return SIGNAL_CONDITIONS.no_data;
   }
+<<<<<<< Updated upstream
   const normalized = quality.toLowerCase().trim().replace(/\s+/g, '_');
   return SIGNAL_CONDITIONS[normalized] || SIGNAL_CONDITIONS.no_data;
 }
 
 /**
  * Checks if a record belongs to a given room by room name or SVG (x, y) bounding box
+=======
+  const normalized = quality.toLowerCase().trim().replace(/\s+/g, "_");
+  return SIGNAL_CONDITIONS[normalized] || SIGNAL_CONDITIONS.no_data;
+}
+
+/* Checks if a record belongs to a given room by room name or SVG (x, y) bounding box
+>>>>>>> Stashed changes
  */
 export function recordMatchesRoom(record, room) {
   if (!record || !room) return false;
@@ -316,12 +412,32 @@ export function recordMatchesRoom(record, room) {
 /**
  * Computes comprehensive room telemetry (RSSI dBm + Speed Mbps + Ping ms) & manual report analytics
  */
+<<<<<<< Updated upstream
 export function computeRoomAnalytics(room, telemetryRecords = [], manualReports = []) {
   const roomTelemetry = telemetryRecords.filter((rec) => recordMatchesRoom(rec, room));
   const roomReports = manualReports.filter((rep) => recordMatchesRoom(rep, room));
+=======
+export function computeRoomAnalytics(
+  room,
+  telemetryRecords = [],
+  manualReports = [],
+  options = {},
+) {
+  const { metricMode = "rssi", blendManualReports = false } = options;
+
+  const roomTelemetry = telemetryRecords.filter((rec) =>
+    recordMatchesRoom(rec, room),
+  );
+  const roomReports = manualReports.filter((rep) =>
+    recordMatchesRoom(rep, room),
+  );
+>>>>>>> Stashed changes
 
   const validRssiRecords = roomTelemetry.filter(
     (rec) => typeof rec.rssi === 'number' && !isNaN(rec.rssi)
+  );
+  const validSpeedRecords = roomTelemetry.filter(
+    (rec) => typeof rec.downloadMbps === "number" && !isNaN(rec.downloadMbps),
   );
 
   const sampleCount = validRssiRecords.length;
@@ -334,6 +450,7 @@ export function computeRoomAnalytics(room, telemetryRecords = [], manualReports 
         )
       : null;
 
+<<<<<<< Updated upstream
   // Compute Speed & Latency Metrics (PB15)
   const validSpeedRecords = roomTelemetry.filter(
     (rec) => typeof rec.downloadMbps === 'number' && !isNaN(rec.downloadMbps)
@@ -372,6 +489,15 @@ export function computeRoomAnalytics(room, telemetryRecords = [], manualReports 
       ? Math.round(
           validLinkSpeedRecords.reduce((sum, rec) => sum + rec.linkSpeedMbps, 0) /
             validLinkSpeedRecords.length
+=======
+  const avgDownloadMbps =
+    validSpeedRecords.length > 0
+      ? Number(
+          (
+            validSpeedRecords.reduce((sum, rec) => sum + rec.downloadMbps, 0) /
+            validSpeedRecords.length
+          ).toFixed(1),
+>>>>>>> Stashed changes
         )
       : null;
 
@@ -396,15 +522,28 @@ export function computeRoomAnalytics(room, telemetryRecords = [], manualReports 
     return timeB - timeA;
   });
 
+<<<<<<< Updated upstream
   // Determine overall RF signal condition
   let condition = SIGNAL_CONDITIONS.no_data;
   if (avgRssi !== null) {
+=======
+  // Determine overall condition based on active metricMode + manual report blending
+  let condition =
+    metricMode === "speed"
+      ? SPEED_CONDITIONS.no_data
+      : SIGNAL_CONDITIONS.no_data;
+
+  if (metricMode === "speed" && avgDownloadMbps !== null) {
+    condition = classifySpeed(avgDownloadMbps);
+  } else if (metricMode === "rssi" && avgRssi !== null) {
+>>>>>>> Stashed changes
     condition = classifyRssi(avgRssi);
   } else if (sortedReports.length > 0) {
     const latestQuality = sortedReports[0].signalQuality || sortedReports[0].signal_quality;
     condition = classifyManualQuality(latestQuality);
   }
 
+<<<<<<< Updated upstream
   // Determine Internet Speed condition (PB15)
   const speedCondition = classifySpeedMbps(avgDownloadMbps);
 
@@ -414,15 +553,40 @@ export function computeRoomAnalytics(room, telemetryRecords = [], manualReports 
     avgRssi >= -68 &&
     avgDownloadMbps !== null &&
     avgDownloadMbps < 5.0;
+=======
+  // When blending manual reports, surface community-reported dead/weak zones
+  if (blendManualReports && sortedReports.length > 0) {
+    const latestQuality =
+      sortedReports[0].signalQuality || sortedReports[0].signal_quality;
+    const reportCond = classifyManualQuality(latestQuality);
+    const severityRank = {
+      no_data: 0,
+      strong: 1,
+      moderate: 2,
+      weak: 3,
+      dead_zone: 4,
+    };
+
+    if (
+      (severityRank[reportCond.key] || 0) > (severityRank[condition.key] || 0)
+    ) {
+      condition = reportCond;
+    }
+  }
+>>>>>>> Stashed changes
 
   return {
     room,
     sampleCount,
     avgRssi,
+<<<<<<< Updated upstream
     speedSampleCount,
     avgDownloadMbps,
     avgLatencyMs,
     avgLinkSpeedMbps,
+=======
+    avgDownloadMbps,
+>>>>>>> Stashed changes
     strongestAp,
     manualReports: sortedReports,
     condition,

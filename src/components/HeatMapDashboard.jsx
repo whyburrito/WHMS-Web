@@ -7,20 +7,65 @@ import {
   Tooltip,
   useMap,
 } from 'react-leaflet';
+<<<<<<< Updated upstream
 import L from '../utils/leafletSetup';
 import 'leaflet.heat';
+=======
+import L from '../utils/leafletHeat.js';
+>>>>>>> Stashed changes
 import 'leaflet/dist/leaflet.css';
-import useTelemetryData from '../hooks/useTelemetryData';
+import useTelemetryData, {
+  buildHeatPointsFromRecords,
+} from '../hooks/useTelemetryData';
 import useManualReports from '../hooks/useManualReports';
+<<<<<<< Updated upstream
 import {
   FIFTH_FLOOR_ROOMS,
   FLOOR_PLAN_HEIGHT,
+=======
+import HeatMapFilters from './HeatMapFilters';
+import {
+  FIFTH_FLOOR_ROOMS,
+  FLOOR_PLAN_HEIGHT,
+  FLOOR_PLAN_WIDTH,
+>>>>>>> Stashed changes
   SIGNAL_CONDITIONS,
   SPEED_CONDITIONS,
   classifyManualQuality,
   computeRoomAnalytics,
+<<<<<<< Updated upstream
   roomToLeafletBounds,
 } from '../data/campusRooms';
+=======
+  manualQualityToIntensity,
+  roomToLeafletBounds,
+  svgYToLeafletLat,
+} from '../data/campusRooms';
+
+// Helper to parse timestamps from either telemetry or manual_reports
+function getRecordTimestampMs(record) {
+  if (!record) return null;
+  if (record.timestampIso) {
+    const parsed = Date.parse(record.timestampIso);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  if (record.timestamp && typeof record.timestamp.seconds === 'number') {
+    return record.timestamp.seconds * 1000;
+  }
+  if (typeof record.timestamp === 'number') {
+    return record.timestamp;
+  }
+  return null;
+}
+
+const DEFAULT_FILTERS = {
+  ssid: 'ALL',
+  bssid: 'ALL',
+  timeWindow: 'ALL', // 'ALL' | 'TODAY' | '7D'
+  metricMode: 'rssi', // 'rssi' | 'speed'
+  blendManualReports: false,
+};
+>>>>>>> Stashed changes
 
 /**
  * Standard Wi-Fi gradient matching WHMS SRS Section 3.1.4:
@@ -38,7 +83,11 @@ const DEFAULT_HEAT_GRADIENT = {
  * Child component that imperatively manages the Leaflet.heat layer
  * inside the react-leaflet MapContainer lifecycle.
  */
+<<<<<<< Updated upstream
 function HeatLayer({ points, options = {} }) {
+=======
+function HeatLayer({ points = [], options = {} }) {
+>>>>>>> Stashed changes
   const map = useMap();
   const heatLayerRef = useRef(null);
 
@@ -166,6 +215,7 @@ function CopyBssidButton({ bssid }) {
 }
 
 /**
+<<<<<<< Updated upstream
  * Modular HeatMapDashboard Component (PB07, PB05 & PB15)
  *
  * Requirements Met:
@@ -177,6 +227,9 @@ function CopyBssidButton({ bssid }) {
  * - Displays an interactive Popup & Room Inspector Card with Room Name, Floor, Signal & Speed badges,
  *   Average RSSI (dBm), Average Download Speed (Mbps), Ping Latency (ms), Strongest detected BSSID & SSID
  *   (with Copy BSSID button), and recent manual community reports submitted for that room.
+=======
+ * Modular HeatMapDashboard Component (PB07, PB05 & PB06)
+>>>>>>> Stashed changes
  */
 export function HeatMapDashboard({
   floorPlanUrl = '/sample-floor-plan.svg',
@@ -189,6 +242,7 @@ export function HeatMapDashboard({
   speedPoints: externalSpeedPoints = null,
   telemetryRecords: externalTelemetryRecords = null,
   manualReports: externalManualReports = null,
+  accessPoints = [],
   rooms = FIFTH_FLOOR_ROOMS,
   heatOptions = {},
   height = '620px',
@@ -197,15 +251,18 @@ export function HeatMapDashboard({
   const [metricMode, setMetricMode] = useState('rssi'); // 'rssi' | 'speed'
   const [showRoomOverlays, setShowRoomOverlays] = useState(true);
   const [selectedRoomId, setSelectedRoomId] = useState(rooms[0]?.id || null);
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
 
   // Real-time Firestore telemetry hook (returns both RSSI points and Speed Mbps points)
   const {
+<<<<<<< Updated upstream
     points: firestorePoints,
     speedPoints: firestoreSpeedPoints,
+=======
+>>>>>>> Stashed changes
     telemetryRecords: firestoreTelemetryRecords,
     loading: telemetryLoading,
     error: telemetryError,
-    count: firestorePointCount,
   } = useTelemetryData({
     floorPlanId,
     collectionName: 'telemetry',
@@ -220,25 +277,139 @@ export function HeatMapDashboard({
     collectionName: 'manual_reports',
   });
 
+<<<<<<< Updated upstream
   const activeRssiPoints = externalPoints !== null ? externalPoints : firestorePoints;
   const activeSpeedPoints =
     externalSpeedPoints !== null ? externalSpeedPoints : firestoreSpeedPoints;
 
   const activeHeatPoints = metricMode === 'speed' ? activeSpeedPoints : activeRssiPoints;
   const activeCount = externalPoints !== null ? externalPoints.length : firestorePointCount;
+=======
+>>>>>>> Stashed changes
   const activeTelemetryRecords =
-    externalTelemetryRecords !== null ? externalTelemetryRecords : firestoreTelemetryRecords;
+    externalTelemetryRecords !== null
+      ? externalTelemetryRecords
+      : firestoreTelemetryRecords;
   const activeManualReports =
-    externalManualReports !== null ? externalManualReports : firestoreManualReports;
+    externalManualReports !== null
+      ? externalManualReports
+      : firestoreManualReports;
 
   const floorHeight = floorPlanBounds?.[1]?.[0] || FLOOR_PLAN_HEIGHT;
+  const floorWidth = floorPlanBounds?.[1]?.[1] || FLOOR_PLAN_WIDTH;
 
+<<<<<<< Updated upstream
   // Compute live network analytics (RSSI dBm + Speed Mbps + Ping ms) per room
+=======
+  // Compute time cutoff in ms
+  const timeCutOffMs = useMemo(() => {
+    const now = Date.now();
+    if (filters.timeWindow === 'TODAY') return now - 24 * 60 * 60 * 1000;
+    if (filters.timeWindow === '7D') return now - 7 * 24 * 60 * 60 * 1000;
+    return null;
+  }, [filters.timeWindow]);
+
+  // 1. Filter Telemetry Records by SSID, BSSID, and Time Window (< 5ms in-memory)
+  const filteredTelemetryRecords = useMemo(() => {
+    return activeTelemetryRecords.filter((rec) => {
+      if (filters.ssid !== 'ALL') {
+        const recSsid = rec.ssid ? String(rec.ssid).trim() : '';
+        if (recSsid !== filters.ssid) return false;
+      }
+
+      if (filters.bssid !== 'ALL') {
+        const recBssid = rec.bssid ? String(rec.bssid).toLowerCase().trim() : '';
+        if (recBssid !== filters.bssid) return false;
+      }
+
+      if (timeCutOffMs !== null) {
+        const ts = getRecordTimestampMs(rec);
+        if (ts !== null && ts < timeCutOffMs) return false;
+      }
+
+      return true;
+    });
+  }, [activeTelemetryRecords, filters.ssid, filters.bssid, timeCutOffMs]);
+
+  // 2. Filter Manual Reports by Time Window
+  const filteredManualReports = useMemo(() => {
+    if (timeCutOffMs === null) return activeManualReports;
+    return activeManualReports.filter((rep) => {
+      const ts = getRecordTimestampMs(rep);
+      return ts === null || ts >= timeCutOffMs;
+    });
+  }, [activeManualReports, timeCutOffMs]);
+
+  // 3. Generate Heat Layer Points (Telemetry + Optional Blended Manual Reports)
+  const activePoints = useMemo(() => {
+    if (externalPoints !== null) return externalPoints;
+
+    const basePoints = buildHeatPointsFromRecords(filteredTelemetryRecords, {
+      metricMode: filters.metricMode,
+      floorHeight,
+      floorWidth,
+    });
+
+    if (!filters.blendManualReports || filteredManualReports.length === 0) {
+      return basePoints;
+    }
+
+    const blendedPoints = [...basePoints];
+
+    for (const report of filteredManualReports) {
+      let x = typeof report.x === 'number' ? report.x : null;
+      let y = typeof report.y === 'number' ? report.y : null;
+
+      // Fallback to room center coordinates if report only has room name
+      if ((x === null || y === null) && report.room) {
+        const matchedRoom = rooms.find(
+          (r) => r.name.toLowerCase() === String(report.room).trim().toLowerCase()
+        );
+        if (matchedRoom) {
+          x = matchedRoom.centerX;
+          y = matchedRoom.centerY;
+        }
+      }
+
+      if (x === null || y === null) continue;
+      if (x < 0 || x > floorWidth || y < 0 || y > floorHeight) continue;
+
+      const lat = svgYToLeafletLat(y, floorHeight);
+      const intensity = manualQualityToIntensity(
+        report.signalQuality || report.signal_quality
+      );
+
+      blendedPoints.push([lat, x, intensity]);
+    }
+
+    return blendedPoints;
+  }, [
+    externalPoints,
+    filteredTelemetryRecords,
+    filteredManualReports,
+    filters.metricMode,
+    filters.blendManualReports,
+    floorHeight,
+    floorWidth,
+    rooms,
+  ]);
+
+  // 4. Compute live network analytics per room using filtered records
+>>>>>>> Stashed changes
   const roomAnalyticsList = useMemo(() => {
     return rooms.map((room) =>
-      computeRoomAnalytics(room, activeTelemetryRecords, activeManualReports)
+      computeRoomAnalytics(room, filteredTelemetryRecords, filteredManualReports, {
+        metricMode: filters.metricMode,
+        blendManualReports: filters.blendManualReports,
+      })
     );
-  }, [rooms, activeTelemetryRecords, activeManualReports]);
+  }, [
+    rooms,
+    filteredTelemetryRecords,
+    filteredManualReports,
+    filters.metricMode,
+    filters.blendManualReports,
+  ]);
 
   const selectedRoomAnalytics = useMemo(() => {
     return (
@@ -248,6 +419,7 @@ export function HeatMapDashboard({
     );
   }, [roomAnalyticsList, selectedRoomId]);
 
+<<<<<<< Updated upstream
   const legendItems =
     metricMode === 'speed'
       ? [
@@ -266,6 +438,26 @@ export function HeatMapDashboard({
   return (
     <div style={{ width, display: 'flex', flexDirection: 'column', gap: '12px' }}>
       {/* Telemetry Status, Metric Mode Toggle & Threshold Legend Bar */}
+=======
+  const activeLegendConditions =
+    filters.metricMode === 'speed' ? SPEED_CONDITIONS : SIGNAL_CONDITIONS;
+
+  return (
+    <div style={{ width, display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      {/* PB06 Heat Map Filter Controls */}
+      <HeatMapFilters
+        telemetryRecords={activeTelemetryRecords}
+        accessPoints={accessPoints}
+        filters={filters}
+        onChangeFilters={setFilters}
+        onResetFilters={() => setFilters(DEFAULT_FILTERS)}
+        filteredCount={filteredTelemetryRecords.length}
+        totalCount={activeTelemetryRecords.length}
+        blendedReportCount={filteredManualReports.length}
+      />
+
+      {/* Telemetry Status & Controls Bar */}
+>>>>>>> Stashed changes
       <div
         style={{
           display: 'flex',
@@ -287,15 +479,22 @@ export function HeatMapDashboard({
           </span>
           <span>|</span>
           <span>
+<<<<<<< Updated upstream
             <strong>Telemetry Scans:</strong>{' '}
             {telemetryLoading && externalPoints === null ? 'Loading...' : `${activeCount} Samples`}
+=======
+            <strong>Heat Map Points:</strong>{' '}
+            {telemetryLoading && externalPoints === null
+              ? 'Loading...'
+              : `${activePoints.length} Points`}
+>>>>>>> Stashed changes
           </span>
           <span>|</span>
           <span>
             <strong>Manual Reports:</strong>{' '}
             {reportsLoading && externalManualReports === null
               ? 'Loading...'
-              : `${activeManualReports.length} Reports`}
+              : `${filteredManualReports.length} Reports`}
           </span>
 
           {/* Dual-Metric Toggle (PB04 RSSI dBm vs. PB15 Speed Mbps) */}
@@ -359,10 +558,24 @@ export function HeatMapDashboard({
           </button>
         </div>
 
+<<<<<<< Updated upstream
         {/* Dynamic Threshold Legend (RSSI dBm vs. Speed Mbps) */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
           <strong>{metricMode === 'speed' ? 'Speed Thresholds:' : 'Signal Thresholds:'}</strong>
           {legendItems.map((cond) => (
+=======
+        {/* Shared Signal / Speed Threshold Legend */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <strong>
+            {filters.metricMode === 'speed' ? 'Speed Thresholds:' : 'Signal Thresholds:'}
+          </strong>
+          {[
+            activeLegendConditions.strong,
+            activeLegendConditions.moderate,
+            activeLegendConditions.weak,
+            activeLegendConditions.dead_zone,
+          ].map((cond) => (
+>>>>>>> Stashed changes
             <span
               key={cond.key}
               style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px' }}
@@ -433,8 +646,15 @@ export function HeatMapDashboard({
             {/* STATIC FLOOR PLAN BASE LAYER (No standard web tiles) */}
             <ImageOverlay url={floorPlanUrl} bounds={floorPlanBounds} />
 
+<<<<<<< Updated upstream
             {/* LEAFLET.HEAT OVERLAY LAYER (RSSI dBm or Speed Mbps) */}
             <HeatLayer points={activeHeatPoints} options={heatOptions} />
+=======
+            {/* Heat Map Layer: only mount when telemetry/blended points exist */}
+            {Array.isArray(activePoints) && activePoints.length > 0 && (
+              <HeatLayer points={activePoints} options={heatOptions} />
+            )}
+>>>>>>> Stashed changes
 
             {/* INTERACTIVE ROOM OVERLAYS (PB07, PB05 & PB15) */}
             {showRoomOverlays &&
@@ -442,6 +662,7 @@ export function HeatMapDashboard({
                 const {
                   room,
                   condition,
+<<<<<<< Updated upstream
                   speedCondition,
                   avgRssi,
                   avgDownloadMbps,
@@ -453,6 +674,14 @@ export function HeatMapDashboard({
                 } = analytics;
 
                 const activeCond = metricMode === 'speed' ? speedCondition : condition;
+=======
+                  avgRssi,
+                  avgDownloadMbps,
+                  sampleCount,
+                  strongestAp,
+                  manualReports: roomReports,
+                } = analytics;
+>>>>>>> Stashed changes
                 const bounds = roomToLeafletBounds(room, floorHeight);
                 const isSelected = selectedRoomId === room.id;
 
@@ -473,11 +702,25 @@ export function HeatMapDashboard({
                   >
                     <Tooltip direction="center" permanent={false} sticky>
                       <div style={{ fontSize: '12px' }}>
+<<<<<<< Updated upstream
                         <strong>{room.name}</strong> ({activeCond.label})
                         <br />
                         Signal: {avgRssi !== null ? `${avgRssi} dBm` : 'N/A'} | Speed:{' '}
                         {avgDownloadMbps !== null ? `${avgDownloadMbps} Mbps` : 'N/A'}
                         {avgLatencyMs !== null ? ` (${avgLatencyMs} ms)` : ''}
+=======
+                        <strong>{room.name}</strong> ({condition.label})
+                        <br />
+                        {avgRssi !== null
+                          ? `Avg RSSI: ${avgRssi} dBm (${sampleCount} scans)`
+                          : 'No telemetry scans yet'}
+                        {avgDownloadMbps !== null ? (
+                          <>
+                            <br />
+                            Avg Speed: {avgDownloadMbps} Mbps
+                          </>
+                        ) : null}
+>>>>>>> Stashed changes
                         {strongestAp ? (
                           <>
                             <br />
@@ -551,6 +794,7 @@ export function HeatMapDashboard({
                             {avgRssi !== null ? `${avgRssi} dBm (${condition.label})` : 'No readings'}
                           </div>
                           <div>
+<<<<<<< Updated upstream
                             <strong>Download Speed:</strong>{' '}
                             {avgDownloadMbps !== null
                               ? `${avgDownloadMbps} Mbps (${speedCondition.label})`
@@ -560,6 +804,13 @@ export function HeatMapDashboard({
                             <strong>Ping Latency:</strong>{' '}
                             {avgLatencyMs !== null ? `${avgLatencyMs} ms` : 'N/A'} |{' '}
                             <strong>Scans:</strong> {sampleCount}
+=======
+                            <strong>Average Speed:</strong>{' '}
+                            {avgDownloadMbps !== null ? `${avgDownloadMbps} Mbps` : 'No readings'}
+                          </div>
+                          <div>
+                            <strong>Telemetry Samples:</strong> {sampleCount}
+>>>>>>> Stashed changes
                           </div>
                         </div>
 
@@ -594,7 +845,9 @@ export function HeatMapDashboard({
                               </div>
                             </div>
                           ) : (
-                            <div style={{ color: '#64748b' }}>No BSSID captured in this room yet.</div>
+                            <div style={{ color: '#64748b' }}>
+                              No BSSID captured in this room yet.
+                            </div>
                           )}
                         </div>
 
@@ -722,6 +975,7 @@ export function HeatMapDashboard({
 
           {selectedRoomAnalytics && (
             <>
+<<<<<<< Updated upstream
               {/* Congestion Diagnostic Alert */}
               {selectedRoomAnalytics.isCongested && (
                 <div
@@ -743,6 +997,9 @@ export function HeatMapDashboard({
               )}
 
               {/* RSSI, Speed & Latency Metrics Grid (PB04 + PB15) */}
+=======
+              {/* RSSI, Speed & Sample Metrics */}
+>>>>>>> Stashed changes
               <div
                 style={{
                   display: 'grid',
@@ -778,6 +1035,7 @@ export function HeatMapDashboard({
                   }}
                 >
                   <div style={{ fontSize: '11px', color: '#64748b' }}>Avg Download Speed</div>
+<<<<<<< Updated upstream
                   <div style={{ fontSize: '17px', fontWeight: '700', color: '#0284c7' }}>
                     {selectedRoomAnalytics.avgDownloadMbps !== null
                       ? `${selectedRoomAnalytics.avgDownloadMbps} Mbps`
@@ -791,6 +1049,12 @@ export function HeatMapDashboard({
                     {selectedRoomAnalytics.avgLinkSpeedMbps !== null
                       ? ` • Link: ${selectedRoomAnalytics.avgLinkSpeedMbps} Mbps`
                       : ''}
+=======
+                  <div style={{ fontSize: '18px', fontWeight: '700', color: '#0f172a' }}>
+                    {selectedRoomAnalytics.avgDownloadMbps !== null
+                      ? `${selectedRoomAnalytics.avgDownloadMbps} Mbps`
+                      : 'N/A'}
+>>>>>>> Stashed changes
                   </div>
                 </div>
               </div>
@@ -977,4 +1241,8 @@ export function HeatMapDashboard({
   );
 }
 
+<<<<<<< Updated upstream
 export default HeatMapDashboard;
+=======
+export default HeatMapDashboard;
+>>>>>>> Stashed changes
