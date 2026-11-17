@@ -3,7 +3,7 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthProvider';
 import { AdminLogin } from './components/AdminLogin';
 import { AdminOnlyGate } from './components/AuthGuards';
-import { HeatMapDashboard } from './components/HeatMapDashboard';
+import FloorPlanManager from "./components/FloorPlanManager";
 import { normalizeRssiToIntensity } from './hooks/useTelemetryData';
 import { svgYToLeafletLat } from './data/campusRooms';
 import './App.css';
@@ -337,8 +337,7 @@ function DashboardView() {
           </span>
         </div>
 
-        <HeatMapDashboard
-          floorPlanUrl="/sample-floor-plan.svg"
+        <FloorPlanManager
           floorPlanBounds={[
             [0, 0],
             [800, 1000],

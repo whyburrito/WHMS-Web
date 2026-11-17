@@ -1,25 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  MapContainer,
-  ImageOverlay,
-  Rectangle,
-  Popup,
-  Tooltip,
-  useMap,
-} from 'react-leaflet';
-import L from '../utils/leafletSetup';
-import 'leaflet.heat';
+import {MapContainer, ImageOverlay, Rectangle, Popup, Tooltip, useMap} from 'react-leaflet';
+import L from '../utils/leafletHeat.js';
 import 'leaflet/dist/leaflet.css';
 import useTelemetryData from '../hooks/useTelemetryData';
 import useManualReports from '../hooks/useManualReports';
-import {
-  FIFTH_FLOOR_ROOMS,
-  FLOOR_PLAN_HEIGHT,
-  SIGNAL_CONDITIONS,
-  classifyManualQuality,
-  computeRoomAnalytics,
-  roomToLeafletBounds,
-} from '../data/campusRooms';
+import {FIFTH_FLOOR_ROOMS, FLOOR_PLAN_HEIGHT, SIGNAL_CONDITIONS, classifyManualQuality, computeRoomAnalytics, roomToLeafletBounds} from '../data/campusRooms';
+
+// Temporary Firebase Token Retrieval for Debugging
+/* import { auth } from "../firebaseConfig";
+
+const getToken = async () => {
+  try {
+    const user = auth.currentUser;
+
+    if (!user) {
+      console.log("No user is currently logged in.");
+      return;
+    }
+
+    const token = await user.getIdToken();
+
+    console.log("Firebase ID Token:", token);
+  } catch (error) {
+    console.error("Error retrieving Firebase token:", error);
+  }
+}; */
 
 /**
  * Standard Wi-Fi gradient matching WHMS SRS Section 3.1.4:
@@ -37,46 +42,161 @@ const DEFAULT_HEAT_GRADIENT = {
  * Child component that imperatively manages the Leaflet.heat layer
  * inside the react-leaflet MapContainer lifecycle.
  */
-function HeatLayer({ points, options = {} }) {
+
+
+
+function HeatLayer({ points = [], options = {} }) {
   const map = useMap();
   const heatLayerRef = useRef(null);
+  const pointsRef = useRef(points);
+
+  // Always keep the latest telemetry points available.
+  pointsRef.current = points;
 
   const radius = options.radius ?? 45;
-  const blur = options.blur ?? 30;
+  const blur = options.blur ?? 25;
   const maxZoom = options.maxZoom ?? 2;
-  const max = options.max ?? 1.0;
-  const minOpacity = options.minOpacity ?? 0.35;
+  const max = options.max ?? 1;
+  const minOpacity = options.minOpacity ?? 0.3;
   const gradient = options.gradient ?? DEFAULT_HEAT_GRADIENT;
 
   useEffect(() => {
-    if (!map) return;
+    let cancelled = false;
+    let frameId = null;
+    let observer = null;
+    let heatLayer = null;
+    let attempts = 0;
 
-    const createHeatLayer = L.heatLayer || (window.L && window.L.heatLayer);
-    if (typeof createHeatLayer !== 'function') {
-      console.error('Leaflet.heat plugin is not properly initialized on Leaflet instance.');
-      return;
+    const MAX_ATTEMPTS = 120;
+
+    const initializeHeatLayer = () => {
+      if (cancelled || heatLayer) return;
+
+      const container = map.getContainer();
+      const rect = container.getBoundingClientRect();
+
+      // Wait until the map has real, non-zero dimensions.
+      if (
+        !container.isConnected ||
+        container.clientWidth <= 1 ||
+        container.clientHeight <= 1 ||
+        rect.width <= 1 ||
+        rect.height <= 1
+      ) {
+        retry();
+        return;
+      }
+
+      // Let Leaflet refresh its cached map dimensions.
+      map.invalidateSize({ animate: false, pan: false });
+
+      const size = map.getSize();
+
+      if (size.x <= 1 || size.y <= 1) {
+        retry();
+        return;
+      }
+
+      const heatFactory = L.heatLayer;
+
+      if (typeof heatFactory !== 'function') {
+        console.error(
+          'Leaflet.heat is not initialized on the imported Leaflet instance.'
+        );
+        return;
+      }
+
+      try {
+        // Create the heat layer only after the map has valid dimensions.
+        heatLayer = heatFactory([], {
+          radius,
+          blur,
+          maxZoom,
+          max,
+          minOpacity,
+          gradient,
+        });
+
+        heatLayer.addTo(map);
+        heatLayerRef.current = heatLayer;
+
+        // Wait another browser frame before drawing telemetry.
+        frameId = requestAnimationFrame(() => {
+          if (cancelled || !heatLayer) return;
+
+          const currentSize = map.getSize();
+
+          if (currentSize.x <= 1 || currentSize.y <= 1) {
+            map.removeLayer(heatLayer);
+            heatLayer = null;
+            heatLayerRef.current = null;
+            retry();
+            return;
+          }
+
+          heatLayer.setLatLngs(pointsRef.current || []);
+        });
+      } catch (error) {
+        console.error('Could not initialize the Wi-Fi heatmap:', error);
+      }
+    };
+
+    function retry() {
+      if (cancelled || heatLayer || frameId !== null) return;
+
+      attempts += 1;
+
+      if (attempts > MAX_ATTEMPTS) {
+        console.warn(
+          'Heatmap initialization stopped because the map never obtained valid dimensions.'
+        );
+        return;
+      }
+
+      frameId = requestAnimationFrame(() => {
+        frameId = null;
+        initializeHeatLayer();
+      });
     }
 
-    const heatLayer = createHeatLayer([], {
-      radius,
-      blur,
-      maxZoom,
-      max,
-      minOpacity,
-      gradient,
+    map.whenReady(() => {
+      retry();
     });
 
-    heatLayer.addTo(map);
-    heatLayerRef.current = heatLayer;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => {
+        if (!cancelled && !heatLayer) {
+          retry();
+        } else if (!cancelled && heatLayer) {
+          map.invalidateSize({ animate: false, pan: false });
+        }
+      });
+
+      observer.observe(map.getContainer());
+    }
+
+    retry();
 
     return () => {
-      if (heatLayerRef.current && map) {
-        map.removeLayer(heatLayerRef.current);
-        heatLayerRef.current = null;
+      cancelled = true;
+
+      if (observer) {
+        observer.disconnect();
       }
+
+      if (frameId !== null) {
+        cancelAnimationFrame(frameId);
+      }
+
+      if (heatLayer && map.hasLayer(heatLayer)) {
+        map.removeLayer(heatLayer);
+      }
+
+      heatLayerRef.current = null;
     };
   }, [map, radius, blur, maxZoom, max, minOpacity, gradient]);
 
+  // Update heatmap when new Firestore telemetry arrives.
   useEffect(() => {
     if (heatLayerRef.current && Array.isArray(points)) {
       heatLayerRef.current.setLatLngs(points);
@@ -242,6 +362,23 @@ export function HeatMapDashboard({
 
   return (
     <div style={{ width, display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      {/* TEMPORARY FIREBASE TOKEN BUTTON */}
+      {/* <button
+        type="button"
+        onClick={getToken}
+        style={{
+          padding: '10px 16px',
+          backgroundColor: '#2563eb',
+          color: '#ffffff',
+          border: 'none',
+          borderRadius: '6px',
+          cursor: 'pointer',
+          fontWeight: '600',
+          alignSelf: 'flex-start',
+        }}
+      >
+        Get Firebase Token
+      </button> */}
       {/* Telemetry Status & Controls Bar */}
       <div
         style={{
@@ -351,6 +488,8 @@ export function HeatMapDashboard({
           style={{
             height,
             width: '100%',
+            minWidth: 0,
+            position: 'relative',
             border: '1px solid #cbd5e1',
             borderRadius: '6px',
             overflow: 'hidden',
@@ -368,11 +507,16 @@ export function HeatMapDashboard({
             style={{ height: '100%', width: '100%', backgroundColor: '#f8fafc' }}
             attributionControl={false}
           >
-            {/* STATIC FLOOR PLAN BASE LAYER (No standard web tiles) */}
+            {/* Floor Plan Image */}
             <ImageOverlay url={floorPlanUrl} bounds={floorPlanBounds} />
 
-            {/* LEAFLET.HEAT OVERLAY LAYER */}
-            <HeatLayer points={activePoints} options={heatOptions} />
+            {/* Heat Map Layer: only mount when telemetry points exist} */}
+            {Array.isArray(activePoints) && activePoints.length > 0 && (
+              <HeatLayer
+                points={activePoints}
+                options={heatOptions}
+              />
+            )}
 
             {/* INTERACTIVE ROOM OVERLAYS (PB07 & PB05) */}
             {showRoomOverlays &&
@@ -824,5 +968,4 @@ export function HeatMapDashboard({
     </div>
   );
 }
-
 export default HeatMapDashboard;

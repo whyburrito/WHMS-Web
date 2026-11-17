@@ -1,10 +1,11 @@
-import L from 'leaflet';
+import L from './leafletSetup.js';
 
-if (typeof window !== 'undefined') {
-  window.L = L;
+// leafletSetup assigns this exact Leaflet instance to window.L.
+// Load the plugin only after that assignment has completed.
+await import('leaflet.heat');
+
+if (typeof L.heatLayer !== 'function') {
+  console.error('Leaflet.heat failed to initialize.');
 }
-
-// In ESM environments, import leaflet.heat after window.L is guaranteed
-import 'leaflet.heat';
 
 export default L;
