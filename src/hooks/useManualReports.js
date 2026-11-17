@@ -1,31 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect } from "react";
 import {
   collection,
   query,
   where,
   limit,
   onSnapshot,
-} from 'firebase/firestore';
-import { db } from '../firebaseConfig.js';
+} from "firebase/firestore";
 
-/**
- * Custom Firestore listener hook for real-time Manual Community Reports (PB05 & PB07)
- * Listens to the `manual_reports` collection written by `whms_mobile`.
- *
- * @param {Object} [options={}]
- * @param {string} [options.collectionName='manual_reports'] - Target Firestore collection
- * @param {string} [options.floorPlanId] - Optional floor plan identifier filter
- * @param {number} [options.maxReports=500] - Maximum manual reports to listen to
- * @returns {{
- *   manualReports: Array<Object>,
- *   loading: boolean,
- *   error: Error | null,
- *   count: number
- * }}
- */
+import { db } from "../firebaseConfig.js";
+
 export function useManualReports(options = {}) {
   const {
-    collectionName = 'manual_reports',
+    collectionName = "manual_reports",
     floorPlanId = null,
     maxReports = 500,
   } = options;
@@ -39,33 +25,39 @@ export function useManualReports(options = {}) {
   useEffect(() => {
     let unsubscribe = () => {};
 
+    setState((prev) => ({
+      ...prev,
+      loading: true,
+      error: null,
+    }));
+
     try {
       const colRef = collection(db, collectionName);
-      const queryConstraints = [];
+      const constraints = []; // Only retrieve reports belonging to the selected floor.
 
       if (floorPlanId) {
-        queryConstraints.push(where('floorPlanId', '==', floorPlanId));
+        constraints.push(where("floorPlanId", "==", floorPlanId));
       }
 
-      if (maxReports) {
-        queryConstraints.push(limit(maxReports));
+      if (Number.isFinite(maxReports) && maxReports > 0) {
+        constraints.push(limit(Math.floor(maxReports)));
       }
 
-      const q =
-        queryConstraints.length > 0
-          ? query(colRef, ...queryConstraints)
-          : query(colRef);
+      const q = query(colRef, ...constraints);
 
       unsubscribe = onSnapshot(
         q,
         (snapshot) => {
           const reports = [];
+
           snapshot.forEach((docSnap) => {
             const data = docSnap.data();
+
             reports.push({
-              id: docSnap.id,
               ...data,
-              signalQuality: data.signalQuality || data.signal_quality || 'moderate',
+              id: docSnap.id,
+              signalQuality:
+                data.signalQuality || data.signal_quality || "moderate",
             });
           });
 
@@ -75,27 +67,27 @@ export function useManualReports(options = {}) {
             error: null,
           });
         },
-        (err) => {
-          console.warn('Firestore manual_reports listener warning:', err);
+        (error) => {
+          console.error("Firestore manual reports listener error:", error);
+
           setState((prev) => ({
             ...prev,
             loading: false,
-            error: err,
+            error,
           }));
-        }
+        },
       );
-    } catch (err) {
-      console.warn('Failed to initialize manual_reports Firestore query:', err);
+    } catch (error) {
+      console.error("Failed to initialize manual reports query:", error);
+
       setState((prev) => ({
         ...prev,
         loading: false,
-        error: err,
+        error,
       }));
     }
 
-    return () => {
-      unsubscribe();
-    };
+    return () => unsubscribe();
   }, [collectionName, floorPlanId, maxReports]);
 
   return {

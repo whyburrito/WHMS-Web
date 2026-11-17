@@ -4,7 +4,7 @@ import { AuthProvider } from './context/AuthProvider';
 import { useAuth } from './context/useAuth';
 import { AdminLogin } from './components/AdminLogin';
 import { AdminOnlyGate } from './components/AuthGuards';
-import { HeatMapDashboard } from './components/HeatMapDashboard';
+import FloorPlanManager from './components/FloorPlanManager';
 import { CoverageReportsPanel } from './components/CoverageReportsPanel';
 import { MeasurementHistoryTable } from './components/MeasurementHistoryTable';
 import {
@@ -390,8 +390,7 @@ function DashboardView() {
               </span>
             </div>
 
-            <HeatMapDashboard
-              floorPlanUrl="/sample-floor-plan.svg"
+            <FloorPlanManager
               floorPlanBounds={[
                 [0, 0],
                 [800, 1000],
@@ -412,10 +411,10 @@ function DashboardView() {
           />
 
           {/* Measurement History & Audit Log (PB13) */}
-       <MeasurementHistoryTable
-         telemetryRecords={useSampleData ? DEMO_TELEMETRY_RECORDS : null}
-         manualReports={useSampleData ? DEMO_MANUAL_REPORTS : null}
-       />
+          <MeasurementHistoryTable
+            telemetryRecords={useSampleData ? DEMO_TELEMETRY_RECORDS : null}
+            manualReports={useSampleData ? DEMO_MANUAL_REPORTS : null}
+          />
         </>
       )}
     </div>
