@@ -8,8 +8,7 @@ import {
   Tooltip,
   useMap,
 } from 'react-leaflet';
-import L from '../utils/leafletSetup';
-import 'leaflet.heat';
+import L from '../utils/leafletHeat.js';
 import 'leaflet/dist/leaflet.css';
 import useTelemetryData from '../hooks/useTelemetryData';
 import useManualReports from '../hooks/useManualReports';
@@ -168,6 +167,7 @@ function CopyBssidButton({ bssid }) {
   );
 }
 
+/** PB09 registered access point pins */
 function AccessPointMarkers({ accessPoints, rooms, floorPlanId, floorHeight }) {
   return accessPoints
     .filter((accessPoint) => !accessPoint.floorPlanId || accessPoint.floorPlanId === floorPlanId)
@@ -221,6 +221,7 @@ export function HeatMapDashboard({
   points: externalPoints = null,
   telemetryRecords: externalTelemetryRecords = null,
   manualReports: externalManualReports = null,
+  accessPoints = [],
   rooms = FIFTH_FLOOR_ROOMS,
   heatOptions = {},
   height = '620px',
@@ -228,7 +229,6 @@ export function HeatMapDashboard({
 }) {
   const [showRoomOverlays, setShowRoomOverlays] = useState(true);
   const [selectedRoomId, setSelectedRoomId] = useState(rooms[0]?.id || null);
-  const { accessPoints } = useAccessPoints();
 
   // Real-time Firestore telemetry hook
   const {
@@ -266,6 +266,10 @@ export function HeatMapDashboard({
       computeRoomAnalytics(room, activeTelemetryRecords, activeManualReports)
     );
   }, [rooms, activeTelemetryRecords, activeManualReports]);
+
+  // PB09: pins use the accessPoints prop when given (as in PB06), else live registered APs
+  const { accessPoints: registeredAccessPoints } = useAccessPoints();
+  const mapAccessPoints = accessPoints.length > 0 ? accessPoints : registeredAccessPoints;
 
   const selectedRoomAnalytics = useMemo(() => {
     return (
@@ -409,8 +413,9 @@ export function HeatMapDashboard({
             {/* LEAFLET.HEAT OVERLAY LAYER */}
             <HeatLayer points={activePoints} options={heatOptions} />
 
+            {/* PB09 registered access point pins */}
             <AccessPointMarkers
-              accessPoints={accessPoints}
+              accessPoints={mapAccessPoints}
               rooms={rooms}
               floorPlanId={floorPlanId}
               floorHeight={floorHeight}

@@ -115,8 +115,10 @@ code {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-top: 24px;
   text-align: left;
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: normal;
 }
 
 .ap-header {
@@ -125,6 +127,9 @@ code {
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
+  margin-bottom: 8px;
+  padding-bottom: 16px;
+  border-bottom: 2px solid #e2e8f0;
   text-align: left;
 }
 
@@ -135,27 +140,34 @@ code {
   text-align: left;
 }
 
-.ap-eyebrow {
-  display: block;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #64748b;
+.ap-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .ap-title {
-  margin: 2px 0 4px;
-  font-size: 22px;
-  font-weight: 700;
+  margin: 0;
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: normal;
   line-height: 1.25;
   color: #0f172a;
   text-align: left;
 }
 
+.ap-badge {
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  background-color: #0f172a;
+  color: #ffffff;
+  border-radius: 4px;
+}
+
 .ap-subtitle {
-  margin: 0;
-  font-size: 13px;
+  margin: 4px 0 0;
+  font-size: 14px;
   line-height: 1.4;
   color: #64748b;
   text-align: left;
@@ -207,7 +219,8 @@ code {
 .ap-card-title {
   margin: 0;
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 500;
+  letter-spacing: normal;
   line-height: 1.3;
   color: #0f172a;
   text-align: left;
@@ -392,6 +405,7 @@ code {
   align-items: center;
   justify-content: center;
   padding: 4px 10px;
+  font-family: inherit;
   font-size: 12px;
   font-weight: 600;
   border-radius: 4px;
@@ -400,24 +414,30 @@ code {
   transition: opacity 0.15s ease, background-color 0.15s ease;
 }
 
+/* Header / toolbar buttons use the same size as the dashboard's header buttons */
+.ap-btn--lg {
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
 .ap-btn:hover {
   opacity: 0.9;
 }
 
 .ap-btn--primary {
-  background-color: #1e293b;
+  background-color: #0284c7;
   color: #ffffff;
-  border: 1px solid #1e293b;
+  border: 1px solid #0284c7;
 }
 
 .ap-btn--secondary {
-  background-color: #ffffff;
+  background-color: #f1f5f9;
   color: #334155;
   border: 1px solid #cbd5e1;
 }
 
 .ap-btn--secondary:hover {
-  background-color: #f8fafc;
+  background-color: #e2e8f0;
 }
 
 .ap-btn--danger {

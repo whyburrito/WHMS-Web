@@ -269,13 +269,15 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
       <section className="ap-page">
         <header className="ap-header">
           <div className="ap-header-text">
-            <span className="ap-eyebrow">Network administration</span>
-            <h2 className="ap-title">Access Point Management</h2>
+            <div className="ap-title-row">
+              <h1 className="ap-title">Access Point Management</h1>
+              <span className="ap-badge">ADMIN &amp; IT ONLY</span>
+            </div>
             <p className="ap-subtitle">
               Review discovered routers, assign them to rooms, and monitor their operational status.
             </p>
           </div>
-          <Link to="/dashboard" className="ap-btn ap-btn--secondary">
+          <Link to="/dashboard" className="ap-btn ap-btn--lg ap-btn--secondary">
             ← Back to dashboard
           </Link>
         </header>
@@ -299,7 +301,7 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
             <button
               type="button"
               onClick={() => setShowSampleData((prev) => !prev)}
-              className={`ap-btn ${showSampleData ? 'ap-btn--primary' : 'ap-btn--secondary'}`}
+              className={`ap-btn ap-btn--lg ${showSampleData ? 'ap-btn--primary' : 'ap-btn--secondary'}`}
             >
               {showSampleData ? '✓ Sample 5th Floor Data On' : 'Show Sample 5th Floor Data'}
             </button>
