@@ -363,6 +363,34 @@ export function computeRoomAnalytics(
         )
       : null;
 
+  const validLatencyRecords = roomTelemetry.filter(
+    (rec) =>
+      (typeof rec.latencyMs === "number" && !isNaN(rec.latencyMs)) ||
+      (typeof rec.pingMs === "number" && !isNaN(rec.pingMs)),
+  );
+  const avgLatencyMs =
+    validLatencyRecords.length > 0
+      ? Math.round(
+          validLatencyRecords.reduce(
+            (sum, rec) => sum + (rec.latencyMs ?? rec.pingMs),
+            0,
+          ) / validLatencyRecords.length,
+        )
+      : null;
+
+  const validLinkSpeedRecords = roomTelemetry.filter(
+    (rec) => typeof rec.linkSpeedMbps === "number" && !isNaN(rec.linkSpeedMbps),
+  );
+  const avgLinkSpeedMbps =
+    validLinkSpeedRecords.length > 0
+      ? Math.round(
+          validLinkSpeedRecords.reduce(
+            (sum, rec) => sum + rec.linkSpeedMbps,
+            0,
+          ) / validLinkSpeedRecords.length,
+        )
+      : null;
+
   // Identify strongest detected BSSID & SSID in the room
   let strongestAp = null;
   for (const rec of validRssiRecords) {
@@ -388,6 +416,18 @@ export function computeRoomAnalytics(
     return timeB - timeA;
   });
 
+  // Individual RF and Speed conditions (PB07 + PB15)
+  let rfCondition = SIGNAL_CONDITIONS.no_data;
+  if (avgRssi !== null) {
+    rfCondition = classifyRssi(avgRssi);
+  } else if (sortedReports.length > 0) {
+    const latestQuality =
+      sortedReports[0].signalQuality || sortedReports[0].signal_quality;
+    rfCondition = classifyManualQuality(latestQuality);
+  }
+
+  const speedCondition = classifySpeed(avgDownloadMbps);
+
   // Determine overall condition based on active metricMode + manual report blending
   let condition =
     metricMode === "speed"
@@ -395,9 +435,9 @@ export function computeRoomAnalytics(
       : SIGNAL_CONDITIONS.no_data;
 
   if (metricMode === "speed" && avgDownloadMbps !== null) {
-    condition = classifySpeed(avgDownloadMbps);
+    condition = speedCondition;
   } else if (metricMode === "rssi" && avgRssi !== null) {
-    condition = classifyRssi(avgRssi);
+    condition = rfCondition;
   } else if (sortedReports.length > 0) {
     const latestQuality =
       sortedReports[0].signalQuality || sortedReports[0].signal_quality;
@@ -424,13 +464,25 @@ export function computeRoomAnalytics(
     }
   }
 
+  // Detect "Strong RF Signal, Slow Internet" congestion anomaly (PB15)
+  const isCongested =
+    avgRssi !== null &&
+    avgRssi >= -68 &&
+    avgDownloadMbps !== null &&
+    avgDownloadMbps < 5.0;
+
   return {
     room,
     sampleCount,
     avgRssi,
     avgDownloadMbps,
+    avgLatencyMs,
+    avgLinkSpeedMbps,
     strongestAp,
     manualReports: sortedReports,
     condition,
+    rfCondition,
+    speedCondition,
+    isCongested,
   };
 }
