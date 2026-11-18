@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
 import { AuthProvider } from './context/AuthProvider';
 import { useAuth } from './context/useAuth';
 import { AdminLogin } from './components/AdminLogin';
@@ -7,6 +7,7 @@ import { AdminOnlyGate } from './components/AuthGuards';
 import FloorPlanManager from './components/FloorPlanManager';
 import { CoverageReportsPanel } from './components/CoverageReportsPanel';
 import { MeasurementHistoryTable } from './components/MeasurementHistoryTable';
+import { AccessPointManager } from './components/AccessPointManager';
 import {
   normalizeRssiToIntensity,
   normalizeSpeedToIntensity,
@@ -348,6 +349,21 @@ function DashboardView() {
         </div>
 
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <Link
+            to="/access-points"
+            style={{
+              padding: '8px 14px',
+              backgroundColor: '#f1f5f9',
+              color: '#334155',
+              border: '1px solid #cbd5e1',
+              borderRadius: '4px',
+              fontSize: '13px',
+              fontWeight: 600,
+              textDecoration: 'none',
+            }}
+          >
+            Access Point Management
+          </Link>
           <button
             type="button"
             onClick={() => setUseSampleData((prev) => !prev)}
@@ -428,6 +444,14 @@ function App() {
         <Routes>
           <Route path="/" element={<DashboardView />} />
           <Route path="/dashboard" element={<DashboardView />} />
+          <Route
+            path="/access-points"
+            element={
+              <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '24px 16px' }}>
+                <AccessPointManager sampleTelemetryRecords={DEMO_TELEMETRY_RECORDS} />
+              </div>
+            }
+          />
         </Routes>
       </Router>
     </AuthProvider>
