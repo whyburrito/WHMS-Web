@@ -10,18 +10,48 @@ import {
 } from 'react-leaflet';
 import L from '../utils/leafletHeat.js';
 import 'leaflet/dist/leaflet.css';
-import useTelemetryData from '../hooks/useTelemetryData';
+import useTelemetryData, {
+  buildHeatPointsFromRecords,
+} from '../hooks/useTelemetryData';
 import useManualReports from '../hooks/useManualReports';
 import useAccessPoints from '../hooks/useAccessPoints';
+import HeatMapFilters from './HeatMapFilters';
 import {
   FIFTH_FLOOR_ROOMS,
   FLOOR_PLAN_HEIGHT,
+  FLOOR_PLAN_WIDTH,
   SIGNAL_CONDITIONS,
+  SPEED_CONDITIONS,
   classifyManualQuality,
   computeRoomAnalytics,
+  manualQualityToIntensity,
   roomToLeafletBounds,
   svgYToLeafletLat,
 } from '../data/campusRooms';
+
+// Helper to parse timestamps from either telemetry or manual_reports
+function getRecordTimestampMs(record) {
+  if (!record) return null;
+  if (record.timestampIso) {
+    const parsed = Date.parse(record.timestampIso);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  if (record.timestamp && typeof record.timestamp.seconds === 'number') {
+    return record.timestamp.seconds * 1000;
+  }
+  if (typeof record.timestamp === 'number') {
+    return record.timestamp;
+  }
+  return null;
+}
+
+const DEFAULT_FILTERS = {
+  ssid: 'ALL',
+  bssid: 'ALL',
+  timeWindow: 'ALL', // 'ALL' | 'TODAY' | '7D'
+  metricMode: 'rssi', // 'rssi' | 'speed'
+  blendManualReports: false,
+};
 
 /**
  * Standard Wi-Fi gradient matching WHMS SRS Section 3.1.4:
@@ -39,51 +69,160 @@ const DEFAULT_HEAT_GRADIENT = {
  * Child component that imperatively manages the Leaflet.heat layer
  * inside the react-leaflet MapContainer lifecycle.
  */
-function HeatLayer({ points, options = {} }) {
+function HeatLayer({ points = [], options = {} }) {
   const map = useMap();
   const heatLayerRef = useRef(null);
+  const pointsRef = useRef(points);
 
   const radius = options.radius ?? 45;
-  const blur = options.blur ?? 30;
+  const blur = options.blur ?? 25;
   const maxZoom = options.maxZoom ?? 2;
-  const max = options.max ?? 1.0;
-  const minOpacity = options.minOpacity ?? 0.35;
+  const max = options.max ?? 1;
+  const minOpacity = options.minOpacity ?? 0.3;
   const gradient = options.gradient ?? DEFAULT_HEAT_GRADIENT;
 
   useEffect(() => {
-    if (!map) return;
-
-    const createHeatLayer = L.heatLayer || (window.L && window.L.heatLayer);
-    if (typeof createHeatLayer !== 'function') {
-      console.error('Leaflet.heat plugin is not properly initialized on Leaflet instance.');
-      return;
-    }
-
-    const heatLayer = createHeatLayer([], {
-      radius,
-      blur,
-      maxZoom,
-      max,
-      minOpacity,
-      gradient,
-    });
-
-    heatLayer.addTo(map);
-    heatLayerRef.current = heatLayer;
-
-    return () => {
-      if (heatLayerRef.current && map) {
-        map.removeLayer(heatLayerRef.current);
-        heatLayerRef.current = null;
-      }
-    };
-  }, [map, radius, blur, maxZoom, max, minOpacity, gradient]);
-
-  useEffect(() => {
+    pointsRef.current = points;
     if (heatLayerRef.current && Array.isArray(points)) {
       heatLayerRef.current.setLatLngs(points);
     }
   }, [points]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let frameId = null;
+    let observer = null;
+    let heatLayer = null;
+    let attempts = 0;
+
+    const MAX_ATTEMPTS = 120;
+
+    const initializeHeatLayer = () => {
+      if (cancelled || heatLayer) return;
+
+      const container = map.getContainer();
+      const rect = container.getBoundingClientRect();
+
+      // Wait until the map has real, non-zero dimensions.
+      if (
+        !container.isConnected ||
+        container.clientWidth <= 1 ||
+        container.clientHeight <= 1 ||
+        rect.width <= 1 ||
+        rect.height <= 1
+      ) {
+        retry();
+        return;
+      }
+
+      // Let Leaflet refresh its cached map dimensions.
+      map.invalidateSize({ animate: false, pan: false });
+
+      const size = map.getSize();
+
+      if (size.x <= 1 || size.y <= 1) {
+        retry();
+        return;
+      }
+
+      const heatFactory = L.heatLayer;
+
+      if (typeof heatFactory !== 'function') {
+        console.error(
+          'Leaflet.heat is not initialized on the imported Leaflet instance.'
+        );
+        return;
+      }
+
+      try {
+        // Create the heat layer only after the map has valid dimensions.
+        heatLayer = heatFactory([], {
+          radius,
+          blur,
+          maxZoom,
+          max,
+          minOpacity,
+          gradient,
+        });
+
+        heatLayer.addTo(map);
+        heatLayerRef.current = heatLayer;
+
+        // Wait another browser frame before drawing telemetry.
+        frameId = requestAnimationFrame(() => {
+          if (cancelled || !heatLayer) return;
+
+          const currentSize = map.getSize();
+
+          if (currentSize.x <= 1 || currentSize.y <= 1) {
+            map.removeLayer(heatLayer);
+            heatLayer = null;
+            heatLayerRef.current = null;
+            retry();
+            return;
+          }
+
+          heatLayer.setLatLngs(pointsRef.current || []);
+        });
+      } catch (error) {
+        console.error('Could not initialize the Wi-Fi heatmap:', error);
+      }
+    };
+
+    function retry() {
+      if (cancelled || heatLayer || frameId !== null) return;
+
+      attempts += 1;
+
+      if (attempts > MAX_ATTEMPTS) {
+        console.warn(
+          'Heatmap initialization stopped because the map never obtained valid dimensions.'
+        );
+        return;
+      }
+
+      frameId = requestAnimationFrame(() => {
+        frameId = null;
+        initializeHeatLayer();
+      });
+    }
+
+    map.whenReady(() => {
+      retry();
+    });
+
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => {
+        if (!cancelled && !heatLayer) {
+          retry();
+        } else if (!cancelled && heatLayer) {
+          map.invalidateSize({ animate: false, pan: false });
+        }
+      });
+
+      observer.observe(map.getContainer());
+    }
+
+    retry();
+
+    return () => {
+      cancelled = true;
+
+      if (observer) {
+        observer.disconnect();
+      }
+
+      if (frameId !== null) {
+        cancelAnimationFrame(frameId);
+      }
+
+      if (heatLayer && map.hasLayer(heatLayer)) {
+        map.removeLayer(heatLayer);
+      }
+
+      heatLayerRef.current = null;
+    };
+  }, [map, radius, blur, maxZoom, max, minOpacity, gradient]);
 
   return null;
 }
@@ -134,7 +273,6 @@ function CopyBssidButton({ bssid }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Fallback for older browsers
       const textarea = document.createElement('textarea');
       textarea.value = bssid;
       document.body.appendChild(textarea);
@@ -185,13 +323,24 @@ function AccessPointMarkers({ accessPoints, rooms, floorPlanId, floorHeight }) {
         iconAnchor: [10, 10],
       });
       return (
-        <Marker key={accessPoint.id || accessPoint.bssid} position={[svgYToLeafletLat(y, floorHeight), x]} icon={icon}>
+        <Marker
+          key={accessPoint.id || accessPoint.bssid}
+          position={[svgYToLeafletLat(y, floorHeight), x]}
+          icon={icon}
+        >
           <Popup>
             <div style={{ fontSize: '12px', lineHeight: 1.5 }}>
               <strong>{accessPoint.label || 'Unnamed access point'}</strong>
-              <div><strong>BSSID:</strong> <code>{accessPoint.bssid}</code></div>
-              <div><strong>Room:</strong> {accessPoint.room || 'Unassigned'}</div>
-              <div><strong>Status:</strong> <span style={{ color, fontWeight: 700 }}>{status.toUpperCase()}</span></div>
+              <div>
+                <strong>BSSID:</strong> <code>{accessPoint.bssid}</code>
+              </div>
+              <div>
+                <strong>Room:</strong> {accessPoint.room || 'Unassigned'}
+              </div>
+              <div>
+                <strong>Status:</strong>{' '}
+                <span style={{ color, fontWeight: 700 }}>{status.toUpperCase()}</span>
+              </div>
             </div>
           </Popup>
         </Marker>
@@ -200,16 +349,7 @@ function AccessPointMarkers({ accessPoints, rooms, floorPlanId, floorHeight }) {
 }
 
 /**
- * Modular HeatMapDashboard Component (PB07 & PB05)
- *
- * Requirements Met:
- * - Uses react-leaflet with L.CRS.Simple for indoor Cartesian plane projection.
- * - Loads a static custom floor plan image via ImageOverlay as base layer instead of web tile layers.
- * - Integrates Leaflet.heat layer dynamically bound to real-time telemetry coordinates.
- * - Renders clickable room overlays shaded by live room signal condition.
- * - Displays an interactive Popup & Room Inspector Card with Room Name, Floor, Signal Condition badge,
- *   Average RSSI (dBm), sample count, Strongest detected BSSID & SSID (with Copy BSSID button),
- *   and recent manual community reports submitted for that room.
+ * Modular HeatMapDashboard Component (PB07, PB05 & PB06)
  */
 export function HeatMapDashboard({
   floorPlanUrl = '/sample-floor-plan.svg',
@@ -229,14 +369,14 @@ export function HeatMapDashboard({
 }) {
   const [showRoomOverlays, setShowRoomOverlays] = useState(true);
   const [selectedRoomId, setSelectedRoomId] = useState(rooms[0]?.id || null);
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [referenceNowMs] = useState(() => Date.now());
 
   // Real-time Firestore telemetry hook
   const {
-    points: firestorePoints,
     telemetryRecords: firestoreTelemetryRecords,
     loading: telemetryLoading,
     error: telemetryError,
-    count: firestorePointCount,
   } = useTelemetryData({
     floorPlanId,
     collectionName: 'telemetry',
@@ -251,25 +391,133 @@ export function HeatMapDashboard({
     collectionName: 'manual_reports',
   });
 
-  const activePoints = externalPoints !== null ? externalPoints : firestorePoints;
-  const activeCount = externalPoints !== null ? externalPoints.length : firestorePointCount;
+  // PB09: pins & filter dropdown use the accessPoints prop when given, else live registered APs
+  const { accessPoints: registeredAccessPoints } = useAccessPoints();
+  const mapAccessPoints =
+    accessPoints.length > 0 ? accessPoints : registeredAccessPoints;
+
   const activeTelemetryRecords =
-    externalTelemetryRecords !== null ? externalTelemetryRecords : firestoreTelemetryRecords;
+    externalTelemetryRecords !== null
+      ? externalTelemetryRecords
+      : firestoreTelemetryRecords;
   const activeManualReports =
-    externalManualReports !== null ? externalManualReports : firestoreManualReports;
+    externalManualReports !== null
+      ? externalManualReports
+      : firestoreManualReports;
 
   const floorHeight = floorPlanBounds?.[1]?.[0] || FLOOR_PLAN_HEIGHT;
+  const floorWidth = floorPlanBounds?.[1]?.[1] || FLOOR_PLAN_WIDTH;
 
-  // Compute live network analytics per room
+  // Compute time cutoff in ms
+  const timeCutOffMs = useMemo(() => {
+    if (filters.timeWindow === 'TODAY') return referenceNowMs - 24 * 60 * 60 * 1000;
+    if (filters.timeWindow === '7D') return referenceNowMs - 7 * 24 * 60 * 60 * 1000;
+    return null;
+  }, [filters.timeWindow, referenceNowMs]);
+
+  // 1. Filter Telemetry Records by SSID, BSSID, and Time Window (< 5ms in-memory)
+  const filteredTelemetryRecords = useMemo(() => {
+    return activeTelemetryRecords.filter((rec) => {
+      if (filters.ssid !== 'ALL') {
+        const recSsid = rec.ssid ? String(rec.ssid).trim() : '';
+        if (recSsid !== filters.ssid) return false;
+      }
+
+      if (filters.bssid !== 'ALL') {
+        const recBssid = rec.bssid ? String(rec.bssid).toLowerCase().trim() : '';
+        if (recBssid !== filters.bssid) return false;
+      }
+
+      if (timeCutOffMs !== null) {
+        const ts = getRecordTimestampMs(rec);
+        if (ts !== null && ts < timeCutOffMs) return false;
+      }
+
+      return true;
+    });
+  }, [activeTelemetryRecords, filters.ssid, filters.bssid, timeCutOffMs]);
+
+  // 2. Filter Manual Reports by Time Window
+  const filteredManualReports = useMemo(() => {
+    if (timeCutOffMs === null) return activeManualReports;
+    return activeManualReports.filter((rep) => {
+      const ts = getRecordTimestampMs(rep);
+      return ts === null || ts >= timeCutOffMs;
+    });
+  }, [activeManualReports, timeCutOffMs]);
+
+  // 3. Generate Heat Layer Points (Telemetry + Optional Blended Manual Reports)
+  const activePoints = useMemo(() => {
+    if (externalPoints !== null && activeTelemetryRecords.length === 0) {
+      return externalPoints;
+    }
+
+    const basePoints = buildHeatPointsFromRecords(filteredTelemetryRecords, {
+      metricMode: filters.metricMode,
+      floorHeight,
+      floorWidth,
+    });
+
+    if (!filters.blendManualReports || filteredManualReports.length === 0) {
+      return basePoints;
+    }
+
+    const blendedPoints = [...basePoints];
+
+    for (const report of filteredManualReports) {
+      let x = typeof report.x === 'number' ? report.x : null;
+      let y = typeof report.y === 'number' ? report.y : null;
+
+      // Fallback to room center coordinates if report only has room name
+      if ((x === null || y === null) && report.room) {
+        const matchedRoom = rooms.find(
+          (r) => r.name.toLowerCase() === String(report.room).trim().toLowerCase()
+        );
+        if (matchedRoom) {
+          x = matchedRoom.centerX;
+          y = matchedRoom.centerY;
+        }
+      }
+
+      if (x === null || y === null) continue;
+      if (x < 0 || x > floorWidth || y < 0 || y > floorHeight) continue;
+
+      const lat = svgYToLeafletLat(y, floorHeight);
+      const intensity = manualQualityToIntensity(
+        report.signalQuality || report.signal_quality
+      );
+
+      blendedPoints.push([lat, x, intensity]);
+    }
+
+    return blendedPoints;
+  }, [
+    externalPoints,
+    activeTelemetryRecords.length,
+    filteredTelemetryRecords,
+    filteredManualReports,
+    filters.metricMode,
+    filters.blendManualReports,
+    floorHeight,
+    floorWidth,
+    rooms,
+  ]);
+
+  // 4. Compute live network analytics per room using filtered records
   const roomAnalyticsList = useMemo(() => {
     return rooms.map((room) =>
-      computeRoomAnalytics(room, activeTelemetryRecords, activeManualReports)
+      computeRoomAnalytics(room, filteredTelemetryRecords, filteredManualReports, {
+        metricMode: filters.metricMode,
+        blendManualReports: filters.blendManualReports,
+      })
     );
-  }, [rooms, activeTelemetryRecords, activeManualReports]);
-
-  // PB09: pins use the accessPoints prop when given (as in PB06), else live registered APs
-  const { accessPoints: registeredAccessPoints } = useAccessPoints();
-  const mapAccessPoints = accessPoints.length > 0 ? accessPoints : registeredAccessPoints;
+  }, [
+    rooms,
+    filteredTelemetryRecords,
+    filteredManualReports,
+    filters.metricMode,
+    filters.blendManualReports,
+  ]);
 
   const selectedRoomAnalytics = useMemo(() => {
     return (
@@ -279,8 +527,23 @@ export function HeatMapDashboard({
     );
   }, [roomAnalyticsList, selectedRoomId]);
 
+  const activeLegendConditions =
+    filters.metricMode === 'speed' ? SPEED_CONDITIONS : SIGNAL_CONDITIONS;
+
   return (
     <div style={{ width, display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      {/* PB06 Heat Map Filter Controls */}
+      <HeatMapFilters
+        telemetryRecords={activeTelemetryRecords}
+        accessPoints={mapAccessPoints}
+        filters={filters}
+        onChangeFilters={setFilters}
+        onResetFilters={() => setFilters(DEFAULT_FILTERS)}
+        filteredCount={filteredTelemetryRecords.length}
+        totalCount={activeTelemetryRecords.length}
+        blendedReportCount={filteredManualReports.length}
+      />
+
       {/* Telemetry Status & Controls Bar */}
       <div
         style={{
@@ -303,15 +566,17 @@ export function HeatMapDashboard({
           </span>
           <span>|</span>
           <span>
-            <strong>Telemetry Samples:</strong>{' '}
-            {telemetryLoading && externalPoints === null ? 'Loading...' : `${activeCount} Points`}
+            <strong>Heat Map Points:</strong>{' '}
+            {telemetryLoading && externalPoints === null
+              ? 'Loading...'
+              : `${activePoints.length} Points`}
           </span>
           <span>|</span>
           <span>
             <strong>Manual Reports:</strong>{' '}
             {reportsLoading && externalManualReports === null
               ? 'Loading...'
-              : `${activeManualReports.length} Reports`}
+              : `${filteredManualReports.length} Reports`}
           </span>
           <button
             type="button"
@@ -331,14 +596,16 @@ export function HeatMapDashboard({
           </button>
         </div>
 
-        {/* Shared Signal Strength Threshold Legend (SRS §3.1.4 & §3.3.1) */}
+        {/* Shared Signal / Speed Threshold Legend */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-          <strong>Signal Thresholds:</strong>
+          <strong>
+            {filters.metricMode === 'speed' ? 'Speed Thresholds:' : 'Signal Thresholds:'}
+          </strong>
           {[
-            SIGNAL_CONDITIONS.strong,
-            SIGNAL_CONDITIONS.moderate,
-            SIGNAL_CONDITIONS.weak,
-            SIGNAL_CONDITIONS.dead_zone,
+            activeLegendConditions.strong,
+            activeLegendConditions.moderate,
+            activeLegendConditions.weak,
+            activeLegendConditions.dead_zone,
           ].map((cond) => (
             <span
               key={cond.key}
@@ -390,6 +657,8 @@ export function HeatMapDashboard({
           style={{
             height,
             width: '100%',
+            minWidth: 0,
+            position: 'relative',
             border: '1px solid #cbd5e1',
             borderRadius: '6px',
             overflow: 'hidden',
@@ -407,11 +676,13 @@ export function HeatMapDashboard({
             style={{ height: '100%', width: '100%', backgroundColor: '#f8fafc' }}
             attributionControl={false}
           >
-            {/* STATIC FLOOR PLAN BASE LAYER (No standard web tiles) */}
+            {/* Floor Plan Image */}
             <ImageOverlay url={floorPlanUrl} bounds={floorPlanBounds} />
 
-            {/* LEAFLET.HEAT OVERLAY LAYER */}
-            <HeatLayer points={activePoints} options={heatOptions} />
+            {/* Heat Map Layer: only mount when telemetry/blended points exist */}
+            {Array.isArray(activePoints) && activePoints.length > 0 && (
+              <HeatLayer points={activePoints} options={heatOptions} />
+            )}
 
             {/* PB09 registered access point pins */}
             <AccessPointMarkers
@@ -421,11 +692,20 @@ export function HeatMapDashboard({
               floorHeight={floorHeight}
             />
 
-            {/* INTERACTIVE ROOM OVERLAYS (PB07 & PB05) */}
+            {/* INTERACTIVE ROOM OVERLAYS (PB07, PB05 & PB15) */}
             {showRoomOverlays &&
               roomAnalyticsList.map((analytics) => {
-                const { room, condition, avgRssi, sampleCount, strongestAp, manualReports: roomReports } =
-                  analytics;
+                const {
+                  room,
+                  condition,
+                  avgRssi,
+                  avgDownloadMbps,
+                  avgLatencyMs,
+                  sampleCount,
+                  strongestAp,
+                  manualReports: roomReports,
+                  isCongested,
+                } = analytics;
                 const bounds = roomToLeafletBounds(room, floorHeight);
                 const isSelected = selectedRoomId === room.id;
 
@@ -446,11 +726,11 @@ export function HeatMapDashboard({
                   >
                     <Tooltip direction="center" permanent={false} sticky>
                       <div style={{ fontSize: '12px' }}>
-                        <strong>{room.name}</strong> ({ condition.label })
+                        <strong>{room.name}</strong> ({condition.label})
                         <br />
-                        {avgRssi !== null
-                          ? `Avg RSSI: ${avgRssi} dBm (${sampleCount} scans)`
-                          : 'No telemetry scans yet'}
+                        Signal: {avgRssi !== null ? `${avgRssi} dBm` : 'N/A'} | Speed:{' '}
+                        {avgDownloadMbps !== null ? `${avgDownloadMbps} Mbps` : 'N/A'}
+                        {avgLatencyMs !== null ? ` (${avgLatencyMs} ms)` : ''}
                         {strongestAp ? (
                           <>
                             <br />
@@ -460,7 +740,7 @@ export function HeatMapDashboard({
                       </div>
                     </Tooltip>
 
-                    <Popup minWidth={270} maxWidth={330}>
+                    <Popup minWidth={285} maxWidth={340}>
                       <div style={{ fontSize: '12px', color: '#1e293b', lineHeight: 1.45 }}>
                         <div
                           style={{
@@ -492,6 +772,24 @@ export function HeatMapDashboard({
                           </span>
                         </div>
 
+                        {isCongested && (
+                          <div
+                            style={{
+                              padding: '5px 8px',
+                              backgroundColor: '#fff7ed',
+                              border: '1px solid #fdba74',
+                              color: '#9a3412',
+                              borderRadius: '4px',
+                              fontSize: '11px',
+                              fontWeight: '600',
+                              marginBottom: '6px',
+                            }}
+                          >
+                            ⚠️ Strong RF Signal ({avgRssi} dBm) but Slow Speed ({avgDownloadMbps}{' '}
+                            Mbps) — Router Congestion / Bandwidth Bottleneck
+                          </div>
+                        )}
+
                         <div
                           style={{
                             padding: '6px 8px',
@@ -506,7 +804,13 @@ export function HeatMapDashboard({
                             {avgRssi !== null ? `${avgRssi} dBm` : 'No readings'}
                           </div>
                           <div>
-                            <strong>Telemetry Samples:</strong> {sampleCount}
+                            <strong>Average Speed:</strong>{' '}
+                            {avgDownloadMbps !== null ? `${avgDownloadMbps} Mbps` : 'No readings'}
+                          </div>
+                          <div>
+                            <strong>Ping Latency:</strong>{' '}
+                            {avgLatencyMs !== null ? `${avgLatencyMs} ms` : 'N/A'} |{' '}
+                            <strong>Scans:</strong> {sampleCount}
                           </div>
                         </div>
 
@@ -541,7 +845,9 @@ export function HeatMapDashboard({
                               </div>
                             </div>
                           ) : (
-                            <div style={{ color: '#64748b' }}>No BSSID captured in this room yet.</div>
+                            <div style={{ color: '#64748b' }}>
+                              No BSSID captured in this room yet.
+                            </div>
                           )}
                         </div>
 
@@ -629,31 +935,67 @@ export function HeatMapDashboard({
                     {selectedRoomAnalytics.room.floor} • {selectedRoomAnalytics.room.subtitle}
                   </div>
                 </div>
-                <span
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: '12px',
-                    fontSize: '12px',
-                    fontWeight: '700',
-                    backgroundColor: selectedRoomAnalytics.condition.bgColor,
-                    color: selectedRoomAnalytics.condition.textColor,
-                    border: `1px solid ${selectedRoomAnalytics.condition.borderColor}`,
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {selectedRoomAnalytics.condition.label.toUpperCase()}
-                </span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-end' }}>
+                  <span
+                    style={{
+                      padding: '3px 8px',
+                      borderRadius: '12px',
+                      fontSize: '11px',
+                      fontWeight: '700',
+                      backgroundColor: selectedRoomAnalytics.rfCondition.bgColor,
+                      color: selectedRoomAnalytics.rfCondition.textColor,
+                      border: `1px solid ${selectedRoomAnalytics.rfCondition.borderColor}`,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    RF: {selectedRoomAnalytics.rfCondition.label.toUpperCase()}
+                  </span>
+                  <span
+                    style={{
+                      padding: '3px 8px',
+                      borderRadius: '12px',
+                      fontSize: '11px',
+                      fontWeight: '700',
+                      backgroundColor: selectedRoomAnalytics.speedCondition.bgColor,
+                      color: selectedRoomAnalytics.speedCondition.textColor,
+                      border: `1px solid ${selectedRoomAnalytics.speedCondition.borderColor}`,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    SPEED: {selectedRoomAnalytics.speedCondition.label.toUpperCase()}
+                  </span>
+                </div>
               </div>
             ) : (
               <p style={{ margin: '6px 0 0 0', fontSize: '13px', color: '#64748b' }}>
-                Click any room on the floor plan to inspect its Wi-Fi health.
+                Click any room on the floor plan to inspect its Wi-Fi health and speed.
               </p>
             )}
           </div>
 
           {selectedRoomAnalytics && (
             <>
-              {/* RSSI & Sample Metrics */}
+              {/* Congestion Diagnostic Alert (PB15) */}
+              {selectedRoomAnalytics.isCongested && (
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    backgroundColor: '#fff7ed',
+                    border: '1px solid #fdba74',
+                    borderLeft: '4px solid #f97316',
+                    borderRadius: '4px',
+                    fontSize: '12px',
+                    color: '#9a3412',
+                  }}
+                >
+                  <strong>⚠️ Congestion / Throttling Detected:</strong> Radio signal is good (
+                  {selectedRoomAnalytics.avgRssi} dBm), but download throughput is only{' '}
+                  <strong>{selectedRoomAnalytics.avgDownloadMbps} Mbps</strong>. Check AP client load
+                  or switch bandwidth.
+                </div>
+              )}
+
+              {/* RSSI, Speed & Sample Metrics */}
               <div
                 style={{
                   display: 'grid',
@@ -675,6 +1017,9 @@ export function HeatMapDashboard({
                       ? `${selectedRoomAnalytics.avgRssi} dBm`
                       : 'N/A'}
                   </div>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                    {selectedRoomAnalytics.sampleCount} RF Scans
+                  </div>
                 </div>
                 <div
                   style={{
@@ -684,9 +1029,20 @@ export function HeatMapDashboard({
                     borderRadius: '6px',
                   }}
                 >
-                  <div style={{ fontSize: '11px', color: '#64748b' }}>Telemetry Scans</div>
-                  <div style={{ fontSize: '18px', fontWeight: '700', color: '#0f172a' }}>
-                    {selectedRoomAnalytics.sampleCount} Samples
+                  <div style={{ fontSize: '11px', color: '#64748b' }}>Avg Download Speed</div>
+                  <div style={{ fontSize: '18px', fontWeight: '700', color: '#0284c7' }}>
+                    {selectedRoomAnalytics.avgDownloadMbps !== null
+                      ? `${selectedRoomAnalytics.avgDownloadMbps} Mbps`
+                      : 'N/A'}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                    Ping:{' '}
+                    {selectedRoomAnalytics.avgLatencyMs !== null
+                      ? `${selectedRoomAnalytics.avgLatencyMs} ms`
+                      : 'N/A'}
+                    {selectedRoomAnalytics.avgLinkSpeedMbps !== null
+                      ? ` • Link: ${selectedRoomAnalytics.avgLinkSpeedMbps} Mbps`
+                      : ''}
                   </div>
                 </div>
               </div>
