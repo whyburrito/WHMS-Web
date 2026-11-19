@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MapContainer,
   ImageOverlay,
@@ -16,6 +16,8 @@ import useTelemetryData, {
 import useManualReports from '../hooks/useManualReports';
 import useAccessPoints from '../hooks/useAccessPoints';
 import HeatMapFilters from './HeatMapFilters';
+import DeadZonePanel from './DeadZonePanel';
+import { detectDeadZones } from '../utils/detectDeadZones';
 import {
   FIFTH_FLOOR_ROOMS,
   FLOOR_PLAN_HEIGHT,
@@ -305,6 +307,14 @@ function CopyBssidButton({ bssid }) {
   );
 }
 
+/** PB08 warning badge shown at the centre of flagged rooms */
+const deadZoneBadgeIcon = L.divIcon({
+  className: 'whms-dead-zone-badge',
+  html: '<span style="display:flex;align-items:center;justify-content:center;width:22px;height:22px;border:2px solid #fff;border-radius:50%;background:#dc2626;color:#fff;font-size:13px;font-weight:700;box-shadow:0 1px 5px rgba(15,23,42,.55)">!</span>',
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+});
+
 /** PB09 registered access point pins */
 function AccessPointMarkers({ accessPoints, rooms, floorPlanId, floorHeight }) {
   return accessPoints
@@ -368,6 +378,7 @@ export function HeatMapDashboard({
   width = '100%',
 }) {
   const [showRoomOverlays, setShowRoomOverlays] = useState(true);
+  const mapWrapperRef = useRef(null);
   const [selectedRoomId, setSelectedRoomId] = useState(rooms[0]?.id || null);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [referenceNowMs] = useState(() => Date.now());
@@ -519,6 +530,15 @@ export function HeatMapDashboard({
     filters.blendManualReports,
   ]);
 
+  const flaggedDeadZones = useMemo(
+    () => detectDeadZones(roomAnalyticsList, mapAccessPoints, rooms),
+    [roomAnalyticsList, mapAccessPoints, rooms]
+  );
+  const flaggedRoomIds = useMemo(
+    () => new Set(flaggedDeadZones.map((item) => item.room.id)),
+    [flaggedDeadZones]
+  );
+
   const selectedRoomAnalytics = useMemo(() => {
     return (
       roomAnalyticsList.find((item) => item.room.id === selectedRoomId) ||
@@ -654,6 +674,7 @@ export function HeatMapDashboard({
       >
         {/* Leaflet Map Container configured with L.CRS.Simple for indoor floor plans */}
         <div
+          ref={mapWrapperRef}
           style={{
             height,
             width: '100%',
@@ -708,17 +729,18 @@ export function HeatMapDashboard({
                 } = analytics;
                 const bounds = roomToLeafletBounds(room, floorHeight);
                 const isSelected = selectedRoomId === room.id;
+                const isFlagged = flaggedRoomIds.has(room.id);
 
                 return (
+                  <Fragment key={room.id}>
                   <Rectangle
-                    key={room.id}
                     bounds={bounds}
                     pathOptions={{
-                      color: isSelected ? '#0f172a' : condition.borderColor,
-                      weight: isSelected ? 3 : 1.5,
-                      fillColor: condition.color,
-                      fillOpacity: condition.key === 'no_data' ? 0.08 : 0.22,
-                      dashArray: condition.key === 'dead_zone' ? '6, 4' : undefined,
+                      color: isSelected ? '#0f172a' : isFlagged ? '#dc2626' : condition.borderColor,
+                      weight: isSelected ? 4 : isFlagged ? 3 : 1.5,
+                      fillColor: isFlagged ? '#ef4444' : condition.color,
+                      fillOpacity: isFlagged ? 0.28 : condition.key === 'no_data' ? 0.08 : 0.22,
+                      dashArray: isFlagged || condition.key === 'dead_zone' ? '6, 4' : undefined,
                     }}
                     eventHandlers={{
                       click: () => setSelectedRoomId(room.id),
@@ -727,6 +749,7 @@ export function HeatMapDashboard({
                     <Tooltip direction="center" permanent={false} sticky>
                       <div style={{ fontSize: '12px' }}>
                         <strong>{room.name}</strong> ({condition.label})
+                        {isFlagged ? <><br /><strong style={{ color: '#dc2626' }}>⚠ Dead Zone / Congestion Alert</strong></> : null}
                         <br />
                         Signal: {avgRssi !== null ? `${avgRssi} dBm` : 'N/A'} | Speed:{' '}
                         {avgDownloadMbps !== null ? `${avgDownloadMbps} Mbps` : 'N/A'}
@@ -885,6 +908,15 @@ export function HeatMapDashboard({
                       </div>
                     </Popup>
                   </Rectangle>
+                  {isFlagged && (
+                    <Marker
+                      position={[svgYToLeafletLat(room.centerY, floorHeight), room.centerX]}
+                      icon={deadZoneBadgeIcon}
+                      interactive={false}
+                      keyboard={false}
+                    />
+                  )}
+                  </Fragment>
                 );
               })}
 
@@ -1224,6 +1256,15 @@ export function HeatMapDashboard({
           </div>
         </aside>
       </div>
+
+      <DeadZonePanel
+        flaggedRooms={flaggedDeadZones}
+        selectedRoomId={selectedRoomId}
+        onSelectRoom={(roomId) => {
+          setSelectedRoomId(roomId);
+          mapWrapperRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }}
+      />
     </div>
   );
 }
