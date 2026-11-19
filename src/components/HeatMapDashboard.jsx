@@ -749,7 +749,7 @@ export function HeatMapDashboard({
                     <Tooltip direction="center" permanent={false} sticky>
                       <div style={{ fontSize: '12px' }}>
                         <strong>{room.name}</strong> ({condition.label})
-                        {isFlagged ? <><br /><strong style={{ color: '#dc2626' }}>⚠ Dead Zone / Congestion Alert</strong></> : null}
+                        {isFlagged ? <><br /><strong style={{ color: '#dc2626' }}>Dead Zone / Congestion Alert</strong></> : null}
                         <br />
                         Signal: {avgRssi !== null ? `${avgRssi} dBm` : 'N/A'} | Speed:{' '}
                         {avgDownloadMbps !== null ? `${avgDownloadMbps} Mbps` : 'N/A'}
