@@ -717,85 +717,69 @@ export function CoverageReportsPanel({
       </div>
 
       {/* Per-Room Coverage Summary Table */}
-      <div style={{ overflowX: 'auto' }}>
+      <div className="ap-table-scroll">
         {roomSummaries.length === 0 ? (
           <div
-            style={{
-              padding: '24px',
-              textAlign: 'center',
-              backgroundColor: '#f8fafc',
-              border: '1px dashed #cbd5e1',
-              borderRadius: '6px',
-              color: '#64748b',
-              fontSize: '14px',
-            }}
+            className="ap-empty-box"
+            style={{ padding: '24px', textAlign: 'center', fontSize: '14px' }}
           >
             No rooms or telemetry records found for <strong>{activeFloorMeta.floorLabel}</strong>{' '}
             with the current date filter.
           </div>
         ) : (
-          <table
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              fontSize: '13px',
-              textAlign: 'left',
-            }}
-          >
+          <table className="ap-table">
             <thead>
-              <tr style={{ backgroundColor: '#f1f5f9', borderBottom: '2px solid #cbd5e1' }}>
-                <th style={{ padding: '10px 12px', color: '#334155' }}>Room Name</th>
-                <th style={{ padding: '10px 12px', color: '#334155' }}>Coverage Status</th>
-                <th style={{ padding: '10px 12px', color: '#334155' }}>Samples</th>
-                <th style={{ padding: '10px 12px', color: '#334155' }}>Avg RSSI</th>
-                <th style={{ padding: '10px 12px', color: '#334155' }}>Avg Download</th>
-                <th style={{ padding: '10px 12px', color: '#334155' }}>Avg Ping</th>
-                <th style={{ padding: '10px 12px', color: '#334155' }}>Strongest AP (BSSID)</th>
-                <th style={{ padding: '10px 12px', color: '#334155' }}>Community Reports</th>
+              <tr>
+                <th className="ap-th">Room Name</th>
+                <th className="ap-th">Coverage Status</th>
+                <th className="ap-th">Samples</th>
+                <th className="ap-th">Avg RSSI</th>
+                <th className="ap-th">Avg Download</th>
+                <th className="ap-th">Avg Ping</th>
+                <th className="ap-th">Strongest AP (BSSID)</th>
+                <th className="ap-th">Community Reports</th>
               </tr>
             </thead>
             <tbody>
               {roomSummaries.map((row) => (
-                <tr key={row.roomId} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                  <td style={{ padding: '10px 12px' }}>
-                    <div style={{ fontWeight: '600', color: '#0f172a' }}>{row.roomName}</div>
+                <tr key={row.roomId}>
+                  <td className="ap-td">
+                    <div className="ap-td--strong">{row.roomName}</div>
                     {row.subtitle && (
-                      <div style={{ fontSize: '11px', color: '#64748b' }}>{row.subtitle}</div>
+                      <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                        {row.subtitle}
+                      </div>
                     )}
                   </td>
-                  <td style={{ padding: '10px 12px' }}>
+                  <td className="ap-td">
                     <span
+                      className="ap-pill"
                       style={{
-                        display: 'inline-block',
-                        padding: '2px 8px',
-                        borderRadius: '12px',
-                        fontSize: '11px',
-                        fontWeight: '700',
                         backgroundColor: row.condition.bgColor,
                         color: row.condition.textColor,
-                        border: `1px solid ${row.condition.borderColor}`,
+                        borderColor: row.condition.borderColor,
                       }}
                     >
                       {row.condition.label.toUpperCase()}
                     </span>
                   </td>
-                  <td style={{ padding: '10px 12px', color: '#334155' }}>{row.sampleCount}</td>
-                  <td style={{ padding: '10px 12px', fontWeight: '600', color: '#0f172a' }}>
+                  <td className="ap-td">{row.sampleCount}</td>
+                  <td className="ap-td ap-td--strong">
                     {row.avgRssi !== null ? `${row.avgRssi} dBm` : 'N/A'}
                   </td>
-                  <td style={{ padding: '10px 12px', color: '#334155' }}>
+                  <td className="ap-td">
                     {row.avgDownloadMbps !== null ? `${row.avgDownloadMbps} Mbps` : 'N/A'}
                   </td>
-                  <td style={{ padding: '10px 12px', color: '#334155' }}>
+                  <td className="ap-td">
                     {row.avgLatencyMs !== null ? `${row.avgLatencyMs} ms` : 'N/A'}
                   </td>
-                  <td style={{ padding: '10px 12px' }}>
+                  <td className="ap-td">
                     {row.strongestAp ? (
                       <div>
-                        <div style={{ fontWeight: '600', color: '#0f172a' }}>
+                        <div className="ap-td--strong" style={{ marginBottom: '4px' }}>
                           {row.strongestAp.ssid}
                         </div>
-                        <code style={{ fontSize: '11px', color: '#475569' }}>
+                        <code className="ap-bssid-badge">
                           {row.strongestAp.bssid} ({row.strongestAp.rssi} dBm)
                         </code>
                       </div>
@@ -803,7 +787,7 @@ export function CoverageReportsPanel({
                       <span style={{ color: '#94a3b8' }}>N/A</span>
                     )}
                   </td>
-                  <td style={{ padding: '10px 12px', color: '#334155' }}>
+                  <td className="ap-td">
                     {row.manualReportCount}
                   </td>
                 </tr>
