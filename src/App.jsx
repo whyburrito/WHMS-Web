@@ -349,21 +349,25 @@ function DashboardView() {
         </div>
 
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-          <Link
-            to="/access-points"
-            style={{
-              padding: '8px 14px',
-              backgroundColor: '#f1f5f9',
-              color: '#334155',
-              border: '1px solid #cbd5e1',
-              borderRadius: '4px',
-              fontSize: '13px',
-              fontWeight: 600,
-              textDecoration: 'none',
-            }}
-          >
-            Access Point Management
-          </Link>
+          {/* CONDITIONALLY RENDER THE LINK ONLY FOR ADMINS */}
+          {isAdmin && (
+            <Link
+              to="/access-points"
+              style={{
+                padding: '8px 14px',
+                backgroundColor: '#f1f5f9',
+                color: '#334155',
+                border: '1px solid #cbd5e1',
+                borderRadius: '4px',
+                fontSize: '13px',
+                fontWeight: 600,
+                textDecoration: 'none',
+              }}
+            >
+              Access Point Management
+            </Link>
+          )}
+          
           <button
             type="button"
             onClick={() => setUseSampleData((prev) => !prev)}
