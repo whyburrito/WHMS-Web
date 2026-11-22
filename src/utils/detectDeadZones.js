@@ -2,7 +2,7 @@
  * Classifies rooms into two actionable IT categories:
  *  - RF Dead Zone: avg RSSI < -85 dBm, or repeated "dead_zone" community reports
  *    (remediation: move or add an Access Point)
- *  - Congested / No-Throughput Zone (PB15): RSSI >= -70 dBm but avg download < 2.0 Mbps
+ *  - Congested / No-Throughput Zone (PB15): RSSI >= -70 dBm but avg download < 5.0 Mbps
  *    (remediation: ISP/bandwidth or router channel review)
  */
 export const RF_DEAD_ZONE = 'rf_dead_zone';
@@ -10,7 +10,7 @@ export const CONGESTED_ZONE = 'congested_no_throughput';
 
 export const RF_DEAD_ZONE_RSSI_DBM = -85;
 export const CONGESTED_MIN_RSSI_DBM = -70;
-export const NO_THROUGHPUT_MBPS = 2.0;
+export const NO_THROUGHPUT_MBPS = 5.0;
 export const REPEATED_REPORT_THRESHOLD = 2;
 
 function isDeadZoneReport(report) {
