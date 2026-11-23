@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useAuth } from '../context/useAuth';
 
 /**
- * WHMS Administrator Authentication Card (PB01 & PB02)
+ * WHMS Administrator Authentication Card
  * The Web Dashboard is strictly restricted to IT Administrators and System Managers.
- * Regular campus users use the whms_mobile Android application to submit scans and reports.
+ * Regular campus users use the WHMS Mobile Android application to submit scans and reports.
  */
 export function AdminLogin() {
   const { currentUser, isAdmin, login, logout, error } = useAuth();

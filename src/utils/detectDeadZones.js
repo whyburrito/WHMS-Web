@@ -1,8 +1,8 @@
-/* PB08 Dead Zone Identification
+/* Dead Zone & Congestion Identification
  * Classifies rooms into two actionable IT categories:
  *  - RF Dead Zone: avg RSSI < -85 dBm, or repeated "dead_zone" community reports
  *    (remediation: move or add an Access Point)
- *  - Congested / No-Throughput Zone (PB15): RSSI >= -70 dBm but avg download < 5.0 Mbps
+ *  - Congested / No-Throughput Zone: RSSI >= -70 dBm but avg download < 5.0 Mbps
  *    (remediation: ISP/bandwidth or router channel review)
  */
 export const RF_DEAD_ZONE = 'rf_dead_zone';
@@ -30,7 +30,7 @@ function resolveAccessPointPosition(accessPoint, roomsByName) {
   return room ? { x: room.centerX, y: room.centerY } : null;
 }
 
-/* Returns the closest registered AP (PB09) on the room's floor, or null. */
+/* Returns the closest registered AP on the room's floor, or null. */
 export function getNearestAccessPoint(room, accessPoints = [], rooms = []) {
   if (!room) return null;
   const roomsByName = new Map((rooms || []).map((item) => [item.name, item]));

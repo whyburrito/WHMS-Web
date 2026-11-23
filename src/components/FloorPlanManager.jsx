@@ -9,33 +9,28 @@ import {
   deleteFloorPlan,
   getFloorPlanImageUrl,
 } from "../services/floorPlanApi";
+import { BUILT_IN_FLOORS, getRoomsForFloorPlan } from "../data/campusRooms";
 
-const DEFAULT_BUILT_IN_PLAN = {
-  id: "campus-building-fl5",
-  floorPlanId: "campus-building-fl5",
-  name: "5th Floor Default Plan",
-  building: "CIIT Main Campus",
-  floor: "5th Floor",
-  fileUrl: "/sample-floor-plan.svg",
-  isBuiltIn: true,
-};
+const DEFAULT_BUILT_IN_PLAN =
+  BUILT_IN_FLOORS.find((f) => f.id === "campus-building-fl6") ||
+  BUILT_IN_FLOORS[0];
 
 export default function FloorPlanManager({
   points = null,
-  speedPoints = null,
   telemetryRecords = null,
   manualReports = null,
+  accessPoints = [],
   floorPlanBounds = [
     [0, 0],
     [800, 1000],
   ],
-  floorPlanId = "campus-building-fl5",
+  floorPlanId = DEFAULT_BUILT_IN_PLAN.id,
   height = "620px",
   width = "100%",
 }) {
   const { currentUser, isAdmin: authIsAdmin } = useAuth();
   const [uploadedPlans, setUploadedPlans] = useState([]);
-  const [selectedId, setSelectedId] = useState(DEFAULT_BUILT_IN_PLAN.id);
+  const [selectedId, setSelectedId] = useState(floorPlanId || DEFAULT_BUILT_IN_PLAN.id);
   const [hasAdminClaim, setHasAdminClaim] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -51,7 +46,7 @@ export default function FloorPlanManager({
   const isAdmin = Boolean(authIsAdmin || hasAdminClaim);
 
   const allFloorPlans = useMemo(() => {
-    return [DEFAULT_BUILT_IN_PLAN, ...uploadedPlans];
+    return [...BUILT_IN_FLOORS, ...uploadedPlans];
   }, [uploadedPlans]);
 
   const loadFloorPlans = useCallback(async () => {
@@ -65,7 +60,7 @@ export default function FloorPlanManager({
         setUploadedPlans(plans);
         setSelectedId((currentId) => {
           if (
-            currentId === DEFAULT_BUILT_IN_PLAN.id ||
+            BUILT_IN_FLOORS.some((plan) => plan.id === currentId) ||
             plans.some((plan) => plan.id === currentId)
           ) {
             return currentId;
@@ -129,6 +124,28 @@ export default function FloorPlanManager({
   const selectedFloorPlan =
     allFloorPlans.find((plan) => plan.id === selectedId) ||
     DEFAULT_BUILT_IN_PLAN;
+
+  const activeFloorPlanId =
+    selectedFloorPlan.floorPlanId || selectedFloorPlan.id || floorPlanId;
+
+  const activeRooms = useMemo(
+    () => getRoomsForFloorPlan(activeFloorPlanId),
+    [activeFloorPlanId]
+  );
+
+  const filteredExternalTelemetry = useMemo(() => {
+    if (telemetryRecords === null) return null;
+    return telemetryRecords.filter(
+      (rec) => !rec.floorPlanId || rec.floorPlanId === activeFloorPlanId
+    );
+  }, [telemetryRecords, activeFloorPlanId]);
+
+  const filteredExternalReports = useMemo(() => {
+    if (manualReports === null) return null;
+    return manualReports.filter(
+      (rep) => !rep.floorPlanId || rep.floorPlanId === activeFloorPlanId
+    );
+  }, [manualReports, activeFloorPlanId]);
 
   async function handleUpload(event) {
     event.preventDefault();
@@ -224,7 +241,9 @@ export default function FloorPlanManager({
           >
             {allFloorPlans.map((plan) => (
               <option key={plan.id} value={plan.id}>
-                {plan.name} — {plan.building}, {plan.floor}
+                {plan.label
+                  ? `${plan.label} (${plan.building})`
+                  : `${plan.name} — ${plan.building}, ${plan.floor}`}
               </option>
             ))}
           </select>
@@ -282,7 +301,7 @@ export default function FloorPlanManager({
           }}
         >
           <h3 style={{ margin: 0, fontSize: "16px", color: "#0f172a" }}>
-            Upload a Floor Plan (PB03)
+            Upload Custom Floor Plan
           </h3>
 
           <div
@@ -377,13 +396,13 @@ export default function FloorPlanManager({
         key={selectedFloorPlan.id}
         floorPlanUrl={getFloorPlanImageUrl(selectedFloorPlan.fileUrl)}
         floorPlanBounds={floorPlanBounds}
-        floorPlanId={
-          selectedFloorPlan.floorPlanId || selectedFloorPlan.id || floorPlanId
-        }
-        points={points}
-        speedPoints={speedPoints}
-        telemetryRecords={telemetryRecords}
-        manualReports={manualReports}
+        floorPlanId={activeFloorPlanId}
+        points={filteredExternalTelemetry === null ? points : null}
+        telemetryRecords={filteredExternalTelemetry}
+        manualReports={filteredExternalReports}
+        accessPoints={accessPoints}
+        rooms={activeRooms}
+        isAdmin={isAdmin}
         height={height}
         width={width}
       />

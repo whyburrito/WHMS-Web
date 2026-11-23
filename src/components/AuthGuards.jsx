@@ -2,7 +2,7 @@ import { useAuth } from '../context/useAuth';
 import { AdminLogin } from './AdminLogin';
 
 /**
- * ProtectedRoute Guard (PB01)
+ * ProtectedRoute Guard
  * Ensures a user is authenticated before rendering child content.
  * Displays the sign-in/registration card and a clear notice when unauthenticated.
  */
@@ -40,8 +40,8 @@ export function ProtectedRoute({ children, fallbackMessage = 'Please sign in to 
 }
 
 /**
- * AdminOnlyGate Guard (PB02 - Role-Based Access Control)
- * Restricts administrative features (Floor Plan Management PB03, Access Point Management PB09)
+ * AdminOnlyGate Guard (Role-Based Access Control)
+ * Restricts administrative features (Floor Plan Management, Access Point Management)
  * strictly to verified Administrators (isAdmin === true).
  */
 export function AdminOnlyGate({

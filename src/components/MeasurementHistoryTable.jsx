@@ -63,7 +63,7 @@ function evaluateEntryCondition(entry) {
 }
 
 /**
- * Measurement History Table Component (PB13)
+ * Measurement History Table Component
  * Displays chronological historical telemetry scans (dBm, Mbps, ms ping, linkSpeedMbps)
  * and manual community reports with real-time Firestore sync, multi-field search/filtering,
  * and configurable row limits + pagination.
@@ -270,7 +270,7 @@ export function MeasurementHistoryTable({
                   backgroundColor: externalTelemetryRecords !== null ? '#0284c7' : '#16a34a',
                 }}
               />
-              {externalTelemetryRecords !== null ? 'SAMPLE DATASET' : 'REAL-TIME FIRESTORE SYNC'}
+              {externalTelemetryRecords !== null ? 'CAMPUS SURVEY DATASET' : 'REAL-TIME FIRESTORE SYNC'}
             </span>
           </div>
           <p className="ap-card-subtitle" style={{ fontSize: '13px' }}>
@@ -294,7 +294,7 @@ export function MeasurementHistoryTable({
               id="history-search-input"
               type="text"
               className="ap-input"
-              placeholder='e.g. "Room 501", "a4:2b:8c", or "CIIT-Student-5G"'
+              placeholder='e.g. "Room 601", "de:d6:df", or "Student_CIIT"'
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -389,7 +389,7 @@ export function MeasurementHistoryTable({
             <span style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>
               Quick Room Filter:
             </span>
-            {['Room 501', 'Computer Lab 1', 'Faculty Lounge', 'Conference 502'].map((roomPreset) => (
+            {['Garage', '1st Floor - Lobby', 'Library', 'Gaming Area', 'Room 401', 'Room 601', '7th Floor'].map((roomPreset) => (
               <button
                 key={roomPreset}
                 type="button"

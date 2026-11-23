@@ -2,30 +2,30 @@
 Matches whms_mobile (lib/models/campus_room.dart) and public/sample-floor-plan.svg (1000 x 800).
  */
 
+import {
+  BUILT_IN_FLOORS,
+  CAMPUS_ROOMS_BY_FLOOR,
+  ALL_CAMPUS_ROOMS,
+  getRoomsForFloorPlan,
+  SCOUTED_STUDENT_ACCESS_POINTS,
+  SCOUTED_STUDENT_TELEMETRY,
+  seedScoutedCampusDataToFirestore,
+} from './scoutedCampusData.js';
+
+export {
+  BUILT_IN_FLOORS,
+  CAMPUS_ROOMS_BY_FLOOR,
+  ALL_CAMPUS_ROOMS,
+  getRoomsForFloorPlan,
+  SCOUTED_STUDENT_ACCESS_POINTS,
+  SCOUTED_STUDENT_TELEMETRY,
+  seedScoutedCampusDataToFirestore,
+};
+
 export const FLOOR_PLAN_HEIGHT = 800;
 export const FLOOR_PLAN_WIDTH = 1000;
 
-export const BUILT_IN_FLOORS = [
-  {
-    floorLabel: "4th Floor",
-    floorPlanId: "campus-building-fl4",
-    floorPlanUrl: "/sample-floor-plan.svg",
-  },
-  {
-    floorLabel: "5th Floor",
-    floorPlanId: "campus-building-fl5",
-    floorPlanUrl: "/sample-floor-plan.svg",
-  },
-  {
-    floorLabel: "6th Floor",
-    floorPlanId: "campus-building-fl6",
-    floorPlanUrl: "/sample-floor-plan.svg",
-  },
-];
-
-/* 5th Floor Rooms matching public/sample-floor-plan.svg (1000 x 800 coordinate space).
-Note: left/top/centerX/centerY use top-down SVG coordinates (0..1000 X, 0..800 Y).
- */
+/* Legacy 5th Floor reference layout (1000 x 800 coordinate space) retained for utility compatibility. */
 export const FIFTH_FLOOR_ROOMS = [
   {
     id: "room-501",
@@ -299,11 +299,8 @@ export function classifyManualQuality(quality) {
  */
 export function recordMatchesRoom(record, room) {
   if (!record || !room) return false;
-  if (
-    typeof record.room === "string" &&
-    record.room.trim().toLowerCase() === room.name.toLowerCase()
-  ) {
-    return true;
+  if (typeof record.room === "string" && record.room.trim() !== "") {
+    return record.room.trim().toLowerCase() === room.name.toLowerCase();
   }
   const x = typeof record.x === "number" ? record.x : record.longitude;
   const y = typeof record.y === "number" ? record.y : record.latitude;
@@ -416,7 +413,7 @@ export function computeRoomAnalytics(
     return timeB - timeA;
   });
 
-  // Individual RF and Speed conditions (PB07 + PB15)
+  // Individual RF signal and throughput speed conditions
   let rfCondition = SIGNAL_CONDITIONS.no_data;
   if (avgRssi !== null) {
     rfCondition = classifyRssi(avgRssi);
@@ -464,7 +461,7 @@ export function computeRoomAnalytics(
     }
   }
 
-  // Detect "Strong RF Signal, Slow Internet" congestion anomaly (PB15)
+  // Detect "Strong RF Signal, Slow Internet" congestion anomaly
   const isCongested =
     avgRssi !== null &&
     avgRssi >= -68 &&

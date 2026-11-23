@@ -3,23 +3,30 @@ import { Link } from 'react-router-dom';
 import { AdminOnlyGate } from './AuthGuards';
 import useAccessPoints from '../hooks/useAccessPoints';
 import useTelemetryData from '../hooks/useTelemetryData';
-import { FIFTH_FLOOR_ROOMS } from '../data/campusRooms';
+import { db } from '../firebaseConfig';
+import {
+  ALL_CAMPUS_ROOMS,
+  BUILT_IN_FLOORS,
+  CAMPUS_ROOMS_BY_FLOOR,
+  seedScoutedCampusDataToFirestore,
+} from '../data/campusRooms';
 
 const STATUS_OPTIONS = ['active', 'inactive', 'faulty'];
-const FLOORS = [
-  {
-    id: 'campus-building-fl5',
-    label: FIFTH_FLOOR_ROOMS[0]?.floor || '5th Floor',
-    rooms: FIFTH_FLOOR_ROOMS,
-  },
-];
-const DEFAULT_FLOOR_PLAN_ID = FLOORS[0].id;
+const FLOORS = BUILT_IN_FLOORS.map((floor) => ({
+  id: floor.floorPlanId,
+  label: floor.floorLabel,
+  rooms: CAMPUS_ROOMS_BY_FLOOR[floor.floorPlanId] || [],
+}));
+const DEFAULT_FLOOR_PLAN_ID =
+  FLOORS.find((floor) => floor.id === 'campus-building-fl6')?.id || FLOORS[0].id;
 const DISCOVERED_COLUMNS = ['BSSID', 'SSID', 'Strongest room', 'Strongest RSSI', 'Seen in', 'Registration', 'Actions'];
 const REGISTERED_COLUMNS = ['Label', 'BSSID', 'SSID', 'Floor', 'Room', 'Status', 'Actions'];
 
 const normalizeBssid = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
 const findFloor = (floorPlanId) => FLOORS.find((floor) => floor.id === floorPlanId);
 const findRoom = (floorPlanId, roomName) => findFloor(floorPlanId)?.rooms.find((room) => room.name === roomName);
+const findRoomAnywhere = (roomName) =>
+  ALL_CAMPUS_ROOMS.find((room) => room.name.toLowerCase() === String(roomName || '').trim().toLowerCase());
 const floorLabel = (floorPlanId) => findFloor(floorPlanId)?.label || floorPlanId || '—';
 const pillClass = (status) => `ap-pill ap-pill--${STATUS_OPTIONS.includes(status) ? status : 'inactive'}`;
 
@@ -35,12 +42,20 @@ function discoverBssids(records) {
 
     if (!bssid || !room || !Number.isFinite(rssi)) return;
 
-    const entry = byBssid.get(bssid) || { bssid, rssi: -Infinity, room: '', ssid: '', rooms: new Set() };
+    const entry = byBssid.get(bssid) || {
+      bssid,
+      rssi: -Infinity,
+      room: '',
+      ssid: '',
+      floorPlanId: '',
+      rooms: new Set(),
+    };
     entry.rooms.add(room);
     if (rssi > entry.rssi) {
       entry.rssi = rssi;
       entry.room = room;
       entry.ssid = record.ssid || record.SSID || entry.ssid;
+      entry.floorPlanId = record.floorPlanId || findRoomAnywhere(room)?.floorPlanId || entry.floorPlanId;
     }
     byBssid.set(bssid, entry);
   });
@@ -94,6 +109,10 @@ function TableCard({ title, subtitle, columns, isEmpty, emptyMessage, children }
 function AccessPointForm({ editing, setEditing, onSave, onCancel }) {
   const update = (field) => (event) => setEditing({ ...editing, [field]: event.target.value });
   const floor = findFloor(editing.floorPlanId);
+  const floorRooms = floor?.rooms || [];
+  const hasCustomRoom = Boolean(
+    editing.room && !floorRooms.some((room) => room.name === editing.room)
+  );
 
   const changeFloor = (event) => setEditing({ ...editing, floorPlanId: event.target.value, room: '', x: '', y: '' });
   const changeRoom = (event) => {
@@ -108,7 +127,9 @@ function AccessPointForm({ editing, setEditing, onSave, onCancel }) {
 
   return (
     <form onSubmit={onSave} className="ap-card ap-card--form">
-      <h3 className="ap-card-title">{editing.isRegistered ? 'Edit registered access point' : 'Register access point'}</h3>
+      <h3 className="ap-card-title">
+        {editing.isRegistered ? 'Edit registered access point' : 'Register access point'}
+      </h3>
       <p className="ap-card-subtitle">
         Choose a floor and room to place this access point on the map. Its position is set to the room center.
       </p>
@@ -118,16 +139,29 @@ function AccessPointForm({ editing, setEditing, onSave, onCancel }) {
           <input
             className="ap-input"
             required
-            placeholder="e.g. AP-01 Room 501 Lecture Hall"
+            placeholder="e.g. AP-6F-01 Room 601, 602 Hallway (5G)"
             value={editing.label}
             onChange={update('label')}
           />
         </Field>
         <Field label="BSSID">
-          <input className="ap-input ap-input--bssid" readOnly value={editing.bssid} />
+          <input
+            className={`ap-input ${editing.isManualCreate ? '' : 'ap-input--bssid'}`}
+            readOnly={!editing.isManualCreate}
+            required
+            placeholder="e.g. de:d6:df:09:be:31"
+            style={editing.isManualCreate ? { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' } : undefined}
+            value={editing.bssid}
+            onChange={editing.isManualCreate ? update('bssid') : undefined}
+          />
         </Field>
         <Field label="SSID">
-          <input className="ap-input" value={editing.ssid} onChange={update('ssid')} />
+          <input
+            className="ap-input"
+            placeholder="e.g. Student_CIIT"
+            value={editing.ssid}
+            onChange={update('ssid')}
+          />
         </Field>
         <Field label="Floor">
           <select className="ap-input" required value={editing.floorPlanId} onChange={changeFloor}>
@@ -141,7 +175,8 @@ function AccessPointForm({ editing, setEditing, onSave, onCancel }) {
         <Field label="Room">
           <select className="ap-input" required value={editing.room} onChange={changeRoom}>
             <option value="">Select room</option>
-            {(floor?.rooms || []).map((room) => (
+            {hasCustomRoom && <option value={editing.room}>{editing.room}</option>}
+            {floorRooms.map((room) => (
               <option key={room.id} value={room.name}>
                 {room.name}
               </option>
@@ -182,6 +217,8 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
 
   const [editing, setEditing] = useState(null);
   const [actionError, setActionError] = useState(null);
+  const [actionSuccess, setActionSuccess] = useState(null);
+  const [seeding, setSeeding] = useState(false);
   const [showSampleData, setShowSampleData] = useState(sampleTelemetryRecords.length > 0);
 
   const discoveries = useMemo(
@@ -204,34 +241,59 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
 
   const openEditor = (accessPoint, discovery = null) => {
     const source = accessPoint || discovery;
-    const floorPlanId = accessPoint?.floorPlanId || DEFAULT_FLOOR_PLAN_ID;
-    const room = source.room || '';
-    const roomModel = findRoom(floorPlanId, room);
+    const room = source?.room || '';
+    const inferredFloorId =
+      accessPoint?.floorPlanId ||
+      discovery?.floorPlanId ||
+      findRoomAnywhere(room)?.floorPlanId ||
+      DEFAULT_FLOOR_PLAN_ID;
+    const roomModel = findRoom(inferredFloorId, room);
 
     setEditing({
       isRegistered: Boolean(accessPoint),
-      bssid: normalizeBssid(source.bssid || source.id),
+      isManualCreate: false,
+      bssid: normalizeBssid(source?.bssid || source?.id),
       label: accessPoint?.label || '',
-      ssid: accessPoint?.ssid ?? discovery?.ssid ?? '',
-      floorPlanId,
+      ssid: accessPoint?.ssid ?? discovery?.ssid ?? 'Student_CIIT',
+      floorPlanId: inferredFloorId,
       room,
       status: accessPoint?.status || 'active',
       x: accessPoint?.x ?? roomModel?.centerX ?? '',
       y: accessPoint?.y ?? roomModel?.centerY ?? '',
     });
     setActionError(null);
+    setActionSuccess(null);
+  };
+
+  const openManualCreator = () => {
+    setEditing({
+      isRegistered: false,
+      isManualCreate: true,
+      bssid: '',
+      label: '',
+      ssid: 'Student_CIIT',
+      floorPlanId: DEFAULT_FLOOR_PLAN_ID,
+      room: '',
+      status: 'active',
+      x: '',
+      y: '',
+    });
+    setActionError(null);
+    setActionSuccess(null);
   };
 
   const closeEditor = () => setEditing(null);
 
   const toPayload = (draft) => {
     const roomModel = findRoom(draft.floorPlanId, draft.room);
+    const floorModel = findFloor(draft.floorPlanId);
     const x = Number(draft.x);
     const y = Number(draft.y);
     return {
-      bssid: draft.bssid,
+      bssid: normalizeBssid(draft.bssid),
       label: draft.label,
       ssid: draft.ssid || '',
+      floor: floorModel?.label || '',
       floorPlanId: draft.floorPlanId,
       room: draft.room,
       status: draft.status,
@@ -244,7 +306,10 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
     event.preventDefault();
     try {
       setActionError(null);
-      await (editing.isRegistered ? updateAccessPoint : addAccessPoint)(toPayload(editing));
+      setActionSuccess(null);
+      const payload = toPayload(editing);
+      await (editing.isRegistered ? updateAccessPoint : addAccessPoint)(payload);
+      setActionSuccess(`Saved access point ${payload.label || payload.bssid} (${payload.room}).`);
       closeEditor();
     } catch (saveError) {
       console.error('Failed to save access point:', saveError);
@@ -256,6 +321,7 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
     if (!window.confirm(`Delete ${accessPoint.label || accessPoint.bssid}?`)) return;
     try {
       setActionError(null);
+      setActionSuccess(null);
       await deleteAccessPoint(accessPoint.bssid);
       if (editing?.bssid === normalizeBssid(accessPoint.bssid)) closeEditor();
     } catch (deleteError) {
@@ -264,17 +330,34 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
     }
   };
 
+  const handleSeedScoutedData = async () => {
+    try {
+      setSeeding(true);
+      setActionError(null);
+      setActionSuccess(null);
+      const { accessPointsCount, telemetryCount } = await seedScoutedCampusDataToFirestore(db);
+      setActionSuccess(
+        `Successfully synced ${accessPointsCount} Student_CIIT Access Points and ${telemetryCount} scouted room telemetry measurements across 7 floors to Cloud Firestore.`
+      );
+    } catch (seedError) {
+      console.error('Failed to sync scouted Student_CIIT dataset:', seedError);
+      setActionError(seedError.message || 'Failed to sync campus survey data to Firestore.');
+    } finally {
+      setSeeding(false);
+    }
+  };
+
   return (
-    <AdminOnlyGate featureName="Access Point Management">
+    <AdminOnlyGate featureName="Access Point Registry & Room Assignment">
       <section className="ap-page">
         <header className="ap-header">
           <div className="ap-header-text">
             <div className="ap-title-row">
-              <h1 className="ap-title">Access Point Management</h1>
+              <h1 className="ap-title">Access Point Registry &amp; Room Assignment</h1>
               <span className="ap-badge">ADMIN &amp; IT ONLY</span>
             </div>
             <p className="ap-subtitle">
-              Review discovered routers, assign them to rooms, and monitor their operational status.
+              Register routers manually or from field surveys, assign them to campus floors and rooms, and monitor operational status.
             </p>
           </div>
           <Link to="/dashboard" className="ap-btn ap-btn--lg ap-btn--secondary">
@@ -297,18 +380,80 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
             </span>
           </div>
 
-          {sampleTelemetryRecords.length > 0 && (
+          <div className="ap-toolbar-group">
             <button
               type="button"
-              onClick={() => setShowSampleData((prev) => !prev)}
-              className={`ap-btn ap-btn--lg ${showSampleData ? 'ap-btn--primary' : 'ap-btn--secondary'}`}
+              onClick={openManualCreator}
+              className="ap-btn ap-btn--lg ap-btn--primary"
             >
-              {showSampleData ? '✓ Sample 5th Floor Data On' : 'Show Sample 5th Floor Data'}
+              + Register Access Point Manually
             </button>
-          )}
+
+            <button
+              type="button"
+              onClick={handleSeedScoutedData}
+              disabled={seeding}
+              className="ap-btn ap-btn--lg ap-btn--secondary"
+              style={{
+                backgroundColor: '#0f766e',
+                color: '#ffffff',
+                borderColor: '#0f766e',
+                cursor: seeding ? 'not-allowed' : 'pointer',
+                opacity: seeding ? 0.7 : 1,
+              }}
+            >
+              {seeding
+                ? 'Syncing Student_CIIT Data...'
+                : 'Sync Scouted Student_CIIT Data to Firestore'}
+            </button>
+
+            {sampleTelemetryRecords.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowSampleData((prev) => !prev)}
+                className={`ap-btn ap-btn--lg ${showSampleData ? 'ap-btn--primary' : 'ap-btn--secondary'}`}
+              >
+                {showSampleData ? '✓ Campus Survey Data On' : 'Show Campus Survey Data'}
+              </button>
+            )}
+          </div>
         </div>
 
         {displayedError && <div className="ap-error-box">{displayedError}</div>}
+
+        {actionSuccess && (
+          <div
+            role="status"
+            style={{
+              padding: '10px 14px',
+              backgroundColor: '#dcfce7',
+              border: '1px solid #16a34a',
+              color: '#166534',
+              borderRadius: '4px',
+              fontSize: '13px',
+              fontWeight: 500,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
+            }}
+          >
+            <span>{actionSuccess}</span>
+            <button
+              type="button"
+              onClick={() => setActionSuccess(null)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'inherit',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
         {editing && (
           <AccessPointForm editing={editing} setEditing={setEditing} onSave={handleSave} onCancel={closeEditor} />

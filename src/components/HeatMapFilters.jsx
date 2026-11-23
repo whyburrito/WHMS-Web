@@ -21,7 +21,7 @@ export function HeatMapFilters({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [telemetryRecords]);
 
-  // Extract unique BSSIDs and pair with registered AP label (if PB09 data is available)
+  // Extract unique BSSIDs and pair with registered AP label when available
   const uniqueBssids = useMemo(() => {
     const apLabelMap = new Map();
     accessPoints.forEach((ap) => {

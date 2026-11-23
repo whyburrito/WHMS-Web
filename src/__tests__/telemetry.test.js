@@ -182,7 +182,7 @@ describe('Room Aggregation & Dead Zone Detection (computeRoomAnalytics)', () => 
     expect(speedView.condition.key).toBe('dead_zone');
   });
 
-  it('flags "Strong RF Signal, Slow Internet" congestion anomalies (PB15)', () => {
+  it('flags "Strong RF Signal, Slow Internet" congestion anomalies', () => {
     const congestedTelemetry = [
       { room: 'Room 501', rssi: -54, downloadMbps: 2.4, latencyMs: 185 },
     ];

@@ -3,10 +3,10 @@ import useTelemetryData from '../hooks/useTelemetryData';
 import useManualReports from '../hooks/useManualReports';
 import {
   BUILT_IN_FLOORS,
-  FIFTH_FLOOR_ROOMS,
   SIGNAL_CONDITIONS,
   classifyManualQuality,
   classifyRssi,
+  getRoomsForFloorPlan,
   recordMatchesRoom,
 } from '../data/campusRooms';
 import { exportCoverageCsv } from '../utils/exportCoverageCsv';
@@ -47,7 +47,7 @@ function getLatencyMs(rec) {
 }
 
 /**
- * Wi-Fi Coverage Reports Panel (PB12)
+ * Wi-Fi Coverage Reports Panel
  * Displays per-floor and per-room Wi-Fi health analytics with date/floor filtering,
  * CSV export, and browser Print/PDF summary export.
  */
@@ -55,7 +55,7 @@ export function CoverageReportsPanel({
   telemetryRecords: externalTelemetryRecords = null,
   manualReports: externalManualReports = null,
 }) {
-  const [selectedFloorId, setSelectedFloorId] = useState('campus-building-fl5');
+  const [selectedFloorId, setSelectedFloorId] = useState('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [exportFeedback, setExportFeedback] = useState(null);
@@ -116,14 +116,11 @@ export function CoverageReportsPanel({
     };
   }, [allTelemetry, allReports, selectedFloorId, activeFloorMeta, startDate, endDate]);
 
-  // Build rooms list for the selected floor (5th floor uses full spatial definitions; other floors group dynamically)
+  // Build rooms list for the selected floor from spatial definitions plus any dynamically discovered zones
   const roomsForFloor = useMemo(() => {
-    if (selectedFloorId === 'campus-building-fl5') {
-      return FIFTH_FLOOR_ROOMS;
-    }
-
-    const knownFifthFloorNames = new Set(
-      FIFTH_FLOOR_ROOMS.map((r) => r.name.toLowerCase())
+    const baseRooms = getRoomsForFloorPlan(selectedFloorId);
+    const knownRoomKeys = new Set(
+      baseRooms.map((r) => `${r.floorPlanId || ''}::${r.name.toLowerCase()}`)
     );
     const dynamicRoomEntries = new Map();
 
@@ -131,17 +128,16 @@ export function CoverageReportsPanel({
       if (!rec.room) return;
       const roomName = rec.room.trim();
       if (!roomName) return;
-      const key = roomName.toLowerCase();
-      if (selectedFloorId === 'all' && knownFifthFloorNames.has(key)) {
+      const recFloorId = rec.floorPlanId || (selectedFloorId === 'all' ? '' : selectedFloorId);
+      const dedupKey = `${recFloorId}::${roomName.toLowerCase()}`;
+      if (knownRoomKeys.has(dedupKey) || dynamicRoomEntries.has(dedupKey)) {
         return;
       }
-      if (!dynamicRoomEntries.has(key)) {
-        dynamicRoomEntries.set(key, {
-          name: roomName,
-          floor: rec.floor || activeFloorMeta.floorLabel,
-          floorPlanId: rec.floorPlanId || selectedFloorId,
-        });
-      }
+      dynamicRoomEntries.set(dedupKey, {
+        name: roomName,
+        floor: rec.floor || activeFloorMeta.floorLabel,
+        floorPlanId: recFloorId,
+      });
     };
 
     filteredTelemetry.forEach(collectDynamicRoom);
@@ -155,25 +151,17 @@ export function CoverageReportsPanel({
       floorPlanId: entry.floorPlanId,
     }));
 
-    if (selectedFloorId === 'all') {
-      return [...FIFTH_FLOOR_ROOMS, ...dynamicRooms];
-    }
-
-    return dynamicRooms;
+    return [...baseRooms, ...dynamicRooms];
   }, [selectedFloorId, filteredTelemetry, filteredReports, activeFloorMeta]);
 
   // Compute per-room coverage summary rows (RSSI, Download Mbps, Ping ms, Strongest BSSID)
   const roomSummaries = useMemo(() => {
     const matchesRoom = (rec, room) => {
+      if (room.floorPlanId && rec.floorPlanId && rec.floorPlanId !== room.floorPlanId) {
+        return false;
+      }
       const hasSpatialBounds = typeof room.left === 'number' && typeof room.top === 'number';
       if (hasSpatialBounds) {
-        if (
-          room.floorPlanId &&
-          rec.floorPlanId &&
-          rec.floorPlanId !== room.floorPlanId
-        ) {
-          return false;
-        }
         return recordMatchesRoom(rec, room);
       }
       return (rec.room || '').trim().toLowerCase() === room.name.toLowerCase();
@@ -353,7 +341,7 @@ export function CoverageReportsPanel({
   };
 
   const handleResetFilters = () => {
-    setSelectedFloorId('campus-building-fl5');
+    setSelectedFloorId('all');
     setStartDate('');
     setEndDate('');
     setExportFeedback(null);
@@ -507,12 +495,12 @@ export function CoverageReportsPanel({
               color: '#0f172a',
             }}
           >
+            <option value="all">All Campus Floors</option>
             {BUILT_IN_FLOORS.map((floor) => (
               <option key={floor.floorPlanId} value={floor.floorPlanId}>
                 {floor.floorLabel}
               </option>
             ))}
-            <option value="all">All Floors</option>
           </select>
         </div>
 
@@ -568,7 +556,7 @@ export function CoverageReportsPanel({
           />
         </div>
 
-        {(startDate || endDate || selectedFloorId !== 'campus-building-fl5') && (
+        {(startDate || endDate || selectedFloorId !== 'all') && (
           <button
             type="button"
             onClick={handleResetFilters}

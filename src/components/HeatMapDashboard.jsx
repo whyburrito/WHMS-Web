@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MapContainer,
   ImageOverlay,
@@ -7,9 +7,13 @@ import {
   Popup,
   Tooltip,
   useMap,
+  useMapEvents,
 } from 'react-leaflet';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import L from '../utils/leafletHeat.js';
 import 'leaflet/dist/leaflet.css';
+import { db } from '../firebaseConfig';
+import { AuthContext } from '../context/AuthContext';
 import useTelemetryData, {
   buildHeatPointsFromRecords,
 } from '../hooks/useTelemetryData';
@@ -262,7 +266,7 @@ function formatReportTimestamp(report) {
 }
 
 /**
- * Reusable Copy BSSID button with visual feedback for Admin AP registration (PB07 -> PB09)
+ * Reusable Copy BSSID button with visual feedback for Admin AP registration
  */
 function CopyBssidButton({ bssid }) {
   const [copied, setCopied] = useState(false);
@@ -307,7 +311,7 @@ function CopyBssidButton({ bssid }) {
   );
 }
 
-/** PB08 warning badge shown at the centre of flagged rooms */
+/** Warning badge shown at the centre of flagged rooms */
 const deadZoneBadgeIcon = L.divIcon({
   className: 'whms-dead-zone-badge',
   html: '<span style="display:flex;align-items:center;justify-content:center;width:22px;height:22px;border:2px solid #fff;border-radius:50%;background:#dc2626;color:#fff;font-size:13px;font-weight:700;box-shadow:0 1px 5px rgba(15,23,42,.55)">!</span>',
@@ -315,8 +319,233 @@ const deadZoneBadgeIcon = L.divIcon({
   iconAnchor: [11, 11],
 });
 
-/** PB09 registered access point pins */
-function AccessPointMarkers({ accessPoints, rooms, floorPlanId, floorHeight }) {
+/** First corner crosshair marker displayed while drawing a room zone rectangle */
+const drawCornerIcon = L.divIcon({
+  className: 'whms-draw-corner-marker',
+  html: '<span style="display:block;width:14px;height:14px;border:2px solid #1d4ed8;border-radius:3px;background:#60a5fa;box-shadow:0 1px 4px rgba(15,23,42,.4)"></span>',
+  iconSize: [14, 14],
+  iconAnchor: [7, 7],
+});
+
+function clampCoord(value, min, max) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return min;
+  return Math.max(min, Math.min(max, Math.round(num)));
+}
+
+function loadSavedFloorZones(floorPlanId) {
+  if (!floorPlanId || typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(`whms_floor_zones_${floorPlanId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Handles map clicks when drawing room zones or placing access point pins */
+function MapEditorInteraction({ activeTool, onMapClick, floorWidth, floorHeight }) {
+  useMapEvents({
+    click(event) {
+      if (!activeTool) return;
+      const svgX = clampCoord(event.latlng.lng, 0, floorWidth);
+      const svgY = clampCoord(floorHeight - event.latlng.lat, 0, floorHeight);
+      onMapClick(svgX, svgY);
+    },
+  });
+  return null;
+}
+
+/** Keyed Side Panel Zone Editor form so inputs track selected room edits cleanly */
+function ZoneEditorCard({
+  room,
+  floorHeight,
+  floorWidth,
+  isRedrawingThis,
+  onSaveRoom,
+  onStartRedraw,
+  onDeleteRoom,
+}) {
+  const [name, setName] = useState(room.name || '');
+  const [subtitle, setSubtitle] = useState(room.subtitle || '');
+  const [left, setLeft] = useState(String(room.left ?? 180));
+  const [top, setTop] = useState(String(room.top ?? 140));
+  const [width, setWidth] = useState(String(room.width ?? 200));
+  const [height, setHeight] = useState(String(room.height ?? 140));
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    const safeLeft = clampCoord(left, 0, Math.max(0, floorWidth - 20));
+    const safeTop = clampCoord(top, 0, Math.max(0, floorHeight - 20));
+    const safeWidth = clampCoord(width, 20, floorWidth - safeLeft);
+    const safeHeight = clampCoord(height, 20, floorHeight - safeTop);
+
+    onSaveRoom({
+      ...room,
+      name: name.trim() || room.name || 'Unnamed Zone',
+      subtitle: subtitle.trim(),
+      left: safeLeft,
+      top: safeTop,
+      width: safeWidth,
+      height: safeHeight,
+      centerX: Math.round(safeLeft + safeWidth / 2),
+      centerY: Math.round(safeTop + safeHeight / 2),
+    });
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      style={{
+        padding: '12px',
+        backgroundColor: '#eff6ff',
+        border: '1px solid #93c5fd',
+        borderRadius: '6px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '8px',
+        fontSize: '12px',
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <strong style={{ color: '#1e40af', fontSize: '12px' }}>
+          Edit Selected Room Zone
+        </strong>
+        <button
+          type="button"
+          onClick={onStartRedraw}
+          style={{
+            padding: '4px 8px',
+            fontSize: '11px',
+            fontWeight: 600,
+            borderRadius: '4px',
+            border: '1px solid #2563eb',
+            backgroundColor: isRedrawingThis ? '#1d4ed8' : '#ffffff',
+            color: isRedrawingThis ? '#ffffff' : '#1d4ed8',
+            cursor: 'pointer',
+          }}
+        >
+          {isRedrawingThis ? 'Click 2 Corners on Map...' : 'Redraw Box on Map'}
+        </button>
+      </div>
+
+      <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', color: '#334155' }}>
+        <span style={{ fontWeight: 600 }}>Zone / Room Name</span>
+        <input
+          type="text"
+          required
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          style={{ padding: '5px 8px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '12px' }}
+        />
+      </label>
+
+      <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', color: '#334155' }}>
+        <span style={{ fontWeight: 600 }}>Description / Wing Subtitle</span>
+        <input
+          type="text"
+          value={subtitle}
+          onChange={(e) => setSubtitle(e.target.value)}
+          style={{ padding: '5px 8px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '12px' }}
+        />
+      </label>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', color: '#475569' }}>
+          <span>Left X (0–{floorWidth})</span>
+          <input
+            type="number"
+            min={0}
+            max={floorWidth - 20}
+            value={left}
+            onChange={(e) => setLeft(e.target.value)}
+            style={{ padding: '4px 6px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '12px' }}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', color: '#475569' }}>
+          <span>Top Y (0–{floorHeight})</span>
+          <input
+            type="number"
+            min={0}
+            max={floorHeight - 20}
+            value={top}
+            onChange={(e) => setTop(e.target.value)}
+            style={{ padding: '4px 6px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '12px' }}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', color: '#475569' }}>
+          <span>Width</span>
+          <input
+            type="number"
+            min={20}
+            max={floorWidth}
+            value={width}
+            onChange={(e) => setWidth(e.target.value)}
+            style={{ padding: '4px 6px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '12px' }}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', color: '#475569' }}>
+          <span>Height</span>
+          <input
+            type="number"
+            min={20}
+            max={floorHeight}
+            value={height}
+            onChange={(e) => setHeight(e.target.value)}
+            style={{ padding: '4px 6px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '12px' }}
+          />
+        </label>
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginTop: '4px' }}>
+        <button
+          type="button"
+          onClick={() => onDeleteRoom(room.id)}
+          style={{
+            padding: '5px 10px',
+            fontSize: '11px',
+            fontWeight: 600,
+            borderRadius: '4px',
+            border: '1px solid #fecaca',
+            backgroundColor: '#ffffff',
+            color: '#b91c1c',
+            cursor: 'pointer',
+          }}
+        >
+          Delete Zone
+        </button>
+        <button
+          type="submit"
+          style={{
+            padding: '5px 12px',
+            fontSize: '11px',
+            fontWeight: 600,
+            borderRadius: '4px',
+            border: 'none',
+            backgroundColor: '#1d4ed8',
+            color: '#ffffff',
+            cursor: 'pointer',
+          }}
+        >
+          Save Zone Edits
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Registered access point pins (draggable when Admin Edit Mode is enabled) */
+function AccessPointMarkers({
+  accessPoints,
+  rooms,
+  floorPlanId,
+  floorHeight,
+  floorWidth,
+  isEditMode = false,
+  onMoveAccessPoint,
+}) {
   return accessPoints
     .filter((accessPoint) => !accessPoint.floorPlanId || accessPoint.floorPlanId === floorPlanId)
     .map((accessPoint) => {
@@ -326,17 +555,31 @@ function AccessPointMarkers({ accessPoints, rooms, floorPlanId, floorHeight }) {
       if (typeof x !== 'number' || typeof y !== 'number') return null;
       const status = accessPoint.status || 'active';
       const color = status === 'active' ? '#16a34a' : status === 'faulty' ? '#dc2626' : '#64748b';
+      const halo = isEditMode ? '0 0 0 4px rgba(37,99,235,0.45),' : '';
       const icon = L.divIcon({
         className: 'whms-access-point-marker',
-        html: `<span style="display:block;width:14px;height:14px;border:3px solid #fff;border-radius:50%;background:${color};box-shadow:0 1px 5px rgba(15,23,42,.55)"></span>`,
-        iconSize: [20, 20],
-        iconAnchor: [10, 10],
+        html: `<span style="display:block;width:${isEditMode ? 16 : 14}px;height:${isEditMode ? 16 : 14}px;border:3px solid #fff;border-radius:50%;background:${color};box-shadow:${halo}0 1px 5px rgba(15,23,42,.55);cursor:${isEditMode ? 'grab' : 'pointer'}"></span>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11],
       });
       return (
         <Marker
-          key={accessPoint.id || accessPoint.bssid}
+          key={`${accessPoint.id || accessPoint.bssid}-${isEditMode ? 'edit' : 'view'}`}
           position={[svgYToLeafletLat(y, floorHeight), x]}
           icon={icon}
+          draggable={isEditMode}
+          eventHandlers={
+            isEditMode
+              ? {
+                  dragend: (event) => {
+                    const latlng = event.target.getLatLng();
+                    const nextX = clampCoord(latlng.lng, 0, floorWidth);
+                    const nextY = clampCoord(floorHeight - latlng.lat, 0, floorHeight);
+                    onMoveAccessPoint?.(accessPoint, nextX, nextY);
+                  },
+                }
+              : undefined
+          }
         >
           <Popup>
             <div style={{ fontSize: '12px', lineHeight: 1.5 }}>
@@ -348,9 +591,17 @@ function AccessPointMarkers({ accessPoints, rooms, floorPlanId, floorHeight }) {
                 <strong>Room:</strong> {accessPoint.room || 'Unassigned'}
               </div>
               <div>
+                <strong>Pin Coords:</strong> ({Math.round(x)}, {Math.round(y)})
+              </div>
+              <div>
                 <strong>Status:</strong>{' '}
                 <span style={{ color, fontWeight: 700 }}>{status.toUpperCase()}</span>
               </div>
+              {isEditMode && (
+                <div style={{ marginTop: '4px', color: '#1d4ed8', fontWeight: 600 }}>
+                  Drag pin to reposition
+                </div>
+              )}
             </div>
           </Popup>
         </Marker>
@@ -359,7 +610,7 @@ function AccessPointMarkers({ accessPoints, rooms, floorPlanId, floorHeight }) {
 }
 
 /**
- * Modular HeatMapDashboard Component (PB07, PB05 & PB06)
+ * Modular HeatMapDashboard Component
  */
 export function HeatMapDashboard({
   floorPlanUrl = '/sample-floor-plan.svg',
@@ -373,15 +624,53 @@ export function HeatMapDashboard({
   manualReports: externalManualReports = null,
   accessPoints = [],
   rooms = FIFTH_FLOOR_ROOMS,
+  isAdmin: externalIsAdmin,
   heatOptions = {},
   height = '620px',
   width = '100%',
 }) {
+  const authContext = useContext(AuthContext);
+  const isAdmin = Boolean(externalIsAdmin ?? authContext?.isAdmin);
+
   const [showRoomOverlays, setShowRoomOverlays] = useState(true);
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [activeTool, setActiveTool] = useState(null); // null | 'draw_new' | 'redraw_selected' | 'place_ap'
+  const [drawCorner1, setDrawCorner1] = useState(null);
+  const [selectedApToPlace, setSelectedApToPlace] = useState('');
+  const [editorStatus, setEditorStatus] = useState('');
+  const [localApOverrides, setLocalApOverrides] = useState({});
+  const [customRooms, setCustomRooms] = useState(() => loadSavedFloorZones(floorPlanId));
+  const [firestoreZones, setFirestoreZones] = useState(null);
+
   const mapWrapperRef = useRef(null);
-  const [selectedRoomId, setSelectedRoomId] = useState(rooms[0]?.id || null);
+  const [selectedRoomId, setSelectedRoomId] = useState(
+    () => (loadSavedFloorZones(floorPlanId)?.[0]?.id ?? rooms[0]?.id ?? null)
+  );
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [referenceNowMs] = useState(() => Date.now());
+
+  // Subscribe to saved room zones on Firestore floorPlans/{floorPlanId} if present
+  useEffect(() => {
+    if (!floorPlanId) return undefined;
+    const unsubscribe = onSnapshot(
+      doc(db, 'floorPlans', floorPlanId),
+      (snapshot) => {
+        if (!snapshot.exists()) return;
+        const data = snapshot.data();
+        if (Array.isArray(data?.customZones)) {
+          setFirestoreZones(data.customZones);
+        } else if (data?.customZones === null) {
+          setFirestoreZones(null);
+        }
+      },
+      () => {
+        // Ignore read/offline fallback cleanly
+      }
+    );
+    return () => unsubscribe();
+  }, [floorPlanId]);
+
+  const activeRooms = customRooms ?? firestoreZones ?? rooms;
 
   // Real-time Firestore telemetry hook
   const {
@@ -393,7 +682,7 @@ export function HeatMapDashboard({
     collectionName: 'telemetry',
   });
 
-  // Real-time Firestore manual community reports hook (PB05)
+  // Real-time Firestore manual community reports hook
   const {
     manualReports: firestoreManualReports,
     loading: reportsLoading,
@@ -402,10 +691,18 @@ export function HeatMapDashboard({
     collectionName: 'manual_reports',
   });
 
-  // PB09: pins & filter dropdown use the accessPoints prop when given, else live registered APs
-  const { accessPoints: registeredAccessPoints } = useAccessPoints();
-  const mapAccessPoints =
+  // Pins & filter dropdown use the accessPoints prop when given, else live registered APs
+  const { accessPoints: registeredAccessPoints, updateAccessPoint } = useAccessPoints();
+  const baseAccessPoints =
     accessPoints.length > 0 ? accessPoints : registeredAccessPoints;
+
+  const mapAccessPoints = useMemo(() => {
+    return baseAccessPoints.map((ap) => {
+      const key = String(ap.bssid || ap.id || '').toLowerCase();
+      const override = localApOverrides[key];
+      return override ? { ...ap, ...override } : ap;
+    });
+  }, [baseAccessPoints, localApOverrides]);
 
   const activeTelemetryRecords =
     externalTelemetryRecords !== null
@@ -418,6 +715,73 @@ export function HeatMapDashboard({
 
   const floorHeight = floorPlanBounds?.[1]?.[0] || FLOOR_PLAN_HEIGHT;
   const floorWidth = floorPlanBounds?.[1]?.[1] || FLOOR_PLAN_WIDTH;
+
+  const persistFloorZones = async (nextZones, statusText) => {
+    setCustomRooms(nextZones);
+    setFirestoreZones(nextZones);
+
+    if (typeof window !== 'undefined' && floorPlanId) {
+      try {
+        if (nextZones === null) {
+          window.localStorage.removeItem(`whms_floor_zones_${floorPlanId}`);
+        } else {
+          window.localStorage.setItem(
+            `whms_floor_zones_${floorPlanId}`,
+            JSON.stringify(nextZones)
+          );
+        }
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+
+    if (isAdmin && floorPlanId) {
+      try {
+        await setDoc(
+          doc(db, 'floorPlans', floorPlanId),
+          {
+            customZones: nextZones,
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        );
+        setEditorStatus(statusText || 'Saved room zones to Cloud Firestore.');
+      } catch (err) {
+        setEditorStatus(
+          `${statusText || 'Updated room zones locally'} (Firestore sync skipped: ${err.message})`
+        );
+      }
+    } else if (statusText) {
+      setEditorStatus(statusText);
+    }
+  };
+
+  const handleMoveAccessPoint = async (accessPoint, nextX, nextY) => {
+    const key = String(accessPoint.bssid || accessPoint.id || '').toLowerCase();
+    if (!key) return;
+    setLocalApOverrides((prev) => ({
+      ...prev,
+      [key]: { floorPlanId, x: nextX, y: nextY },
+    }));
+
+    if (isAdmin && updateAccessPoint) {
+      try {
+        await updateAccessPoint({
+          ...accessPoint,
+          floorPlanId: accessPoint.floorPlanId || floorPlanId,
+          x: nextX,
+          y: nextY,
+        });
+        setEditorStatus(
+          `Moved AP "${accessPoint.label || accessPoint.bssid}" to (${nextX}, ${nextY}) and saved to Firestore.`
+        );
+      } catch (err) {
+        setEditorStatus(
+          `Moved AP pin preview to (${nextX}, ${nextY}) (Firestore save failed: ${err.message})`
+        );
+      }
+    }
+  };
 
   // Compute time cutoff in ms
   const timeCutOffMs = useMemo(() => {
@@ -481,7 +845,7 @@ export function HeatMapDashboard({
 
       // Fallback to room center coordinates if report only has room name
       if ((x === null || y === null) && report.room) {
-        const matchedRoom = rooms.find(
+        const matchedRoom = activeRooms.find(
           (r) => r.name.toLowerCase() === String(report.room).trim().toLowerCase()
         );
         if (matchedRoom) {
@@ -511,19 +875,19 @@ export function HeatMapDashboard({
     filters.blendManualReports,
     floorHeight,
     floorWidth,
-    rooms,
+    activeRooms,
   ]);
 
   // 4. Compute live network analytics per room using filtered records
   const roomAnalyticsList = useMemo(() => {
-    return rooms.map((room) =>
+    return activeRooms.map((room) =>
       computeRoomAnalytics(room, filteredTelemetryRecords, filteredManualReports, {
         metricMode: filters.metricMode,
         blendManualReports: filters.blendManualReports,
       })
     );
   }, [
-    rooms,
+    activeRooms,
     filteredTelemetryRecords,
     filteredManualReports,
     filters.metricMode,
@@ -531,8 +895,8 @@ export function HeatMapDashboard({
   ]);
 
   const flaggedDeadZones = useMemo(
-    () => detectDeadZones(roomAnalyticsList, mapAccessPoints, rooms),
-    [roomAnalyticsList, mapAccessPoints, rooms]
+    () => detectDeadZones(roomAnalyticsList, mapAccessPoints, activeRooms),
+    [roomAnalyticsList, mapAccessPoints, activeRooms]
   );
   const flaggedRoomIds = useMemo(
     () => new Set(flaggedDeadZones.map((item) => item.room.id)),
@@ -547,12 +911,98 @@ export function HeatMapDashboard({
     );
   }, [roomAnalyticsList, selectedRoomId]);
 
+  const handleMapEditorClick = (svgX, svgY) => {
+    if (activeTool === 'place_ap') {
+      const targetAp =
+        mapAccessPoints.find(
+          (ap) => String(ap.bssid || ap.id).toLowerCase() === selectedApToPlace.toLowerCase()
+        ) || mapAccessPoints[0];
+      if (targetAp) {
+        handleMoveAccessPoint(targetAp, svgX, svgY);
+      }
+      setActiveTool(null);
+      return;
+    }
+
+    if (activeTool === 'draw_new' || activeTool === 'redraw_selected') {
+      if (!drawCorner1) {
+        setDrawCorner1({ x: svgX, y: svgY });
+        return;
+      }
+
+      const left = Math.min(drawCorner1.x, svgX);
+      const top = Math.min(drawCorner1.y, svgY);
+      const width = Math.max(24, Math.abs(svgX - drawCorner1.x));
+      const height = Math.max(24, Math.abs(svgY - drawCorner1.y));
+      const safeWidth = Math.min(width, floorWidth - left);
+      const safeHeight = Math.min(height, floorHeight - top);
+      const centerX = Math.round(left + safeWidth / 2);
+      const centerY = Math.round(top + safeHeight / 2);
+
+      if (activeTool === 'draw_new') {
+        const newZone = {
+          id: `custom-zone-${Date.now()}`,
+          name: `Custom Zone ${activeRooms.length + 1}`,
+          subtitle: 'Added via Map Editor',
+          floor: activeRooms[0]?.floor || floorPlanId,
+          floorPlanId,
+          left,
+          top,
+          width: safeWidth,
+          height: safeHeight,
+          centerX,
+          centerY,
+        };
+        const nextRooms = [...activeRooms, newZone];
+        setSelectedRoomId(newZone.id);
+        setShowRoomOverlays(true);
+        setDrawCorner1(null);
+        setActiveTool(null);
+        persistFloorZones(nextRooms, `Added new room zone "${newZone.name}".`);
+        return;
+      }
+
+      const targetRoomId = selectedRoomAnalytics?.room?.id || selectedRoomId;
+      const nextRooms = activeRooms.map((item) =>
+        item.id === targetRoomId
+          ? { ...item, left, top, width: safeWidth, height: safeHeight, centerX, centerY }
+          : item
+      );
+      setDrawCorner1(null);
+      setActiveTool(null);
+      persistFloorZones(
+        nextRooms,
+        `Resized "${selectedRoomAnalytics?.room?.name || 'selected zone'}".`
+      );
+    }
+  };
+
+  const handleSaveRoomEdits = (updatedRoom) => {
+    const nextRooms = activeRooms.map((item) =>
+      item.id === updatedRoom.id ? updatedRoom : item
+    );
+    persistFloorZones(nextRooms, `Saved edits for "${updatedRoom.name}".`);
+  };
+
+  const handleDeleteRoomZone = (roomId) => {
+    const remaining = activeRooms.filter((item) => item.id !== roomId);
+    setSelectedRoomId(remaining[0]?.id || null);
+    persistFloorZones(remaining, 'Removed room zone from this floor.');
+  };
+
+  const handleResetZones = () => {
+    setDrawCorner1(null);
+    setActiveTool(null);
+    setSelectedRoomId(rooms[0]?.id || null);
+    persistFloorZones(null, 'Reset room zones back to default floor layout.');
+  };
+
   const activeLegendConditions =
     filters.metricMode === 'speed' ? SPEED_CONDITIONS : SIGNAL_CONDITIONS;
 
   return (
     <div style={{ width, display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      {/* PB06 Heat Map Filter Controls */}
+      {/* Heat Map Filter Controls */}
       <HeatMapFilters
         telemetryRecords={activeTelemetryRecords}
         accessPoints={mapAccessPoints}
@@ -582,7 +1032,8 @@ export function HeatMapDashboard({
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
           <span>
-            <strong>Floor Plan:</strong> {floorPlanId || 'campus-building-fl5'}
+            <strong>Floor Plan:</strong>{' '}
+            {activeRooms[0]?.floor ? `${activeRooms[0].floor} (${floorPlanId})` : floorPlanId || 'campus-building-fl6'}
           </span>
           <span>|</span>
           <span>
@@ -614,6 +1065,33 @@ export function HeatMapDashboard({
           >
             {showRoomOverlays ? '✓ Interactive Room Overlays On' : 'Show Room Overlays'}
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsEditMode((prev) => {
+                  const next = !prev;
+                  if (!next) {
+                    setActiveTool(null);
+                    setDrawCorner1(null);
+                  }
+                  return next;
+                });
+              }}
+              style={{
+                padding: '4px 10px',
+                fontSize: '12px',
+                fontWeight: '600',
+                backgroundColor: isEditMode ? '#1d4ed8' : '#ffffff',
+                color: isEditMode ? '#ffffff' : '#1d4ed8',
+                border: '1px solid #2563eb',
+                borderRadius: '4px',
+                cursor: 'pointer',
+              }}
+            >
+              {isEditMode ? '✓ Done Editing Zones & AP Pins' : '✎ Edit Zones & AP Pins'}
+            </button>
+          )}
         </div>
 
         {/* Shared Signal / Speed Threshold Legend */}
@@ -647,6 +1125,149 @@ export function HeatMapDashboard({
           ))}
         </div>
       </div>
+
+      {isAdmin && isEditMode && (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            padding: '10px 14px',
+            backgroundColor: '#eff6ff',
+            border: '1px solid #93c5fd',
+            borderRadius: '6px',
+            fontSize: '12px',
+            color: '#1e3a8a',
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setDrawCorner1(null);
+                setActiveTool((prev) => (prev === 'draw_new' ? null : 'draw_new'));
+              }}
+              style={{
+                padding: '6px 10px',
+                fontSize: '12px',
+                fontWeight: 600,
+                borderRadius: '4px',
+                border: '1px solid #1d4ed8',
+                backgroundColor: activeTool === 'draw_new' ? '#1d4ed8' : '#ffffff',
+                color: activeTool === 'draw_new' ? '#ffffff' : '#1d4ed8',
+                cursor: 'pointer',
+              }}
+            >
+              {activeTool === 'draw_new' ? 'Drawing New Zone (Click 2 Corners)' : '+ Draw New Room Zone'}
+            </button>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <select
+                aria-label="Select Access Point to place on map"
+                value={
+                  selectedApToPlace ||
+                  (mapAccessPoints[0] ? String(mapAccessPoints[0].bssid || mapAccessPoints[0].id) : '')
+                }
+                onChange={(e) => setSelectedApToPlace(e.target.value)}
+                style={{
+                  padding: '5px 8px',
+                  borderRadius: '4px',
+                  border: '1px solid #93c5fd',
+                  fontSize: '12px',
+                  backgroundColor: '#ffffff',
+                  color: '#0f172a',
+                  maxWidth: '240px',
+                }}
+              >
+                {mapAccessPoints.length === 0 ? (
+                  <option value="">No registered APs found</option>
+                ) : (
+                  mapAccessPoints.map((ap) => {
+                    const bssid = String(ap.bssid || ap.id);
+                    return (
+                      <option key={bssid} value={bssid}>
+                        {ap.label ? `${ap.label} (${bssid})` : bssid}
+                      </option>
+                    );
+                  })
+                )}
+              </select>
+              <button
+                type="button"
+                disabled={mapAccessPoints.length === 0}
+                onClick={() => {
+                  setDrawCorner1(null);
+                  setActiveTool((prev) => (prev === 'place_ap' ? null : 'place_ap'));
+                }}
+                style={{
+                  padding: '6px 10px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  borderRadius: '4px',
+                  border: '1px solid #0f766e',
+                  backgroundColor: activeTool === 'place_ap' ? '#0f766e' : '#ffffff',
+                  color: activeTool === 'place_ap' ? '#ffffff' : '#0f766e',
+                  cursor: mapAccessPoints.length === 0 ? 'not-allowed' : 'pointer',
+                  opacity: mapAccessPoints.length === 0 ? 0.6 : 1,
+                }}
+              >
+                {activeTool === 'place_ap' ? 'Click Map to Place AP...' : 'Place AP Pin on Map'}
+              </button>
+            </div>
+
+            {activeTool && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTool(null);
+                  setDrawCorner1(null);
+                }}
+                style={{
+                  padding: '6px 10px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  borderRadius: '4px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  color: '#334155',
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel Tool
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleResetZones}
+              style={{
+                padding: '6px 10px',
+                fontSize: '12px',
+                fontWeight: 600,
+                borderRadius: '4px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#ffffff',
+                color: '#475569',
+                cursor: 'pointer',
+              }}
+            >
+              Reset Default Zones
+            </button>
+          </div>
+
+          <div style={{ fontSize: '12px', fontWeight: 500 }}>
+            {activeTool === 'draw_new' || activeTool === 'redraw_selected'
+              ? drawCorner1
+                ? `First corner set at (${drawCorner1.x}, ${drawCorner1.y}) — click opposite corner to finish.`
+                : 'Click the first corner of the room rectangle on the floor plan.'
+              : activeTool === 'place_ap'
+              ? 'Click anywhere on the floor plan to set the selected Access Point pin location.'
+              : editorStatus || 'Drag any AP dot to reposition it, or select a room zone to edit in the panel.'}
+          </div>
+        </div>
+      )}
 
       {telemetryError && externalPoints === null && (
         <div
@@ -694,26 +1315,51 @@ export function HeatMapDashboard({
             maxZoom={2}
             zoomSnap={0.25}
             zoomDelta={0.5}
-            style={{ height: '100%', width: '100%', backgroundColor: '#f8fafc' }}
+            style={{
+              height: '100%',
+              width: '100%',
+              backgroundColor: '#f8fafc',
+              cursor: activeTool ? 'crosshair' : undefined,
+            }}
             attributionControl={false}
           >
             {/* Floor Plan Image */}
             <ImageOverlay url={floorPlanUrl} bounds={floorPlanBounds} />
+
+            {/* Admin Map Click Tool Handler */}
+            <MapEditorInteraction
+              activeTool={activeTool}
+              onMapClick={handleMapEditorClick}
+              floorWidth={floorWidth}
+              floorHeight={floorHeight}
+            />
+
+            {/* Corner 1 Preview Pin While Drawing Zone Bounds */}
+            {drawCorner1 && (
+              <Marker
+                position={[svgYToLeafletLat(drawCorner1.y, floorHeight), drawCorner1.x]}
+                icon={drawCornerIcon}
+                interactive={false}
+              />
+            )}
 
             {/* Heat Map Layer: only mount when telemetry/blended points exist */}
             {Array.isArray(activePoints) && activePoints.length > 0 && (
               <HeatLayer points={activePoints} options={heatOptions} />
             )}
 
-            {/* PB09 registered access point pins */}
+            {/* Registered access point pins */}
             <AccessPointMarkers
               accessPoints={mapAccessPoints}
-              rooms={rooms}
+              rooms={activeRooms}
               floorPlanId={floorPlanId}
               floorHeight={floorHeight}
+              floorWidth={floorWidth}
+              isEditMode={isAdmin && isEditMode && !activeTool}
+              onMoveAccessPoint={handleMoveAccessPoint}
             />
 
-            {/* INTERACTIVE ROOM OVERLAYS (PB07, PB05 & PB15) */}
+            {/* INTERACTIVE ROOM OVERLAYS */}
             {showRoomOverlays &&
               roomAnalyticsList.map((analytics) => {
                 const {
@@ -734,7 +1380,9 @@ export function HeatMapDashboard({
                 return (
                   <Fragment key={room.id}>
                   <Rectangle
+                    key={`${room.id}-${activeTool ? 'tool' : 'nav'}`}
                     bounds={bounds}
+                    interactive={!activeTool}
                     pathOptions={{
                       color: isSelected ? '#0f172a' : isFlagged ? '#dc2626' : condition.borderColor,
                       weight: isSelected ? 4 : isFlagged ? 3 : 1.5,
@@ -742,9 +1390,13 @@ export function HeatMapDashboard({
                       fillOpacity: isFlagged ? 0.28 : condition.key === 'no_data' ? 0.08 : 0.22,
                       dashArray: isFlagged || condition.key === 'dead_zone' ? '6, 4' : undefined,
                     }}
-                    eventHandlers={{
-                      click: () => setSelectedRoomId(room.id),
-                    }}
+                    eventHandlers={
+                      activeTool
+                        ? undefined
+                        : {
+                            click: () => setSelectedRoomId(room.id),
+                          }
+                    }
                   >
                     <Tooltip direction="center" permanent={false} sticky>
                       <div style={{ fontSize: '12px' }}>
@@ -763,7 +1415,8 @@ export function HeatMapDashboard({
                       </div>
                     </Tooltip>
 
-                    <Popup minWidth={285} maxWidth={340}>
+                    {!isEditMode && !activeTool && (
+                      <Popup minWidth={285} maxWidth={340}>
                       <div style={{ fontSize: '12px', color: '#1e293b', lineHeight: 1.45 }}>
                         <div
                           style={{
@@ -906,7 +1559,8 @@ export function HeatMapDashboard({
                           )}
                         </div>
                       </div>
-                    </Popup>
+                      </Popup>
+                    )}
                   </Rectangle>
                   {isFlagged && (
                     <Marker
@@ -1007,7 +1661,7 @@ export function HeatMapDashboard({
 
           {selectedRoomAnalytics && (
             <>
-              {/* Congestion Diagnostic Alert (PB15) */}
+              {/* Congestion Diagnostic Alert */}
               {selectedRoomAnalytics.isCongested && (
                 <div
                   style={{
@@ -1079,7 +1733,7 @@ export function HeatMapDashboard({
                 </div>
               </div>
 
-              {/* Strongest Access Point Card (For PB09 BSSID Discovery) */}
+              {/* Strongest Access Point Card (For BSSID Discovery & AP Registration) */}
               <div
                 style={{
                   padding: '12px',
@@ -1133,7 +1787,7 @@ export function HeatMapDashboard({
                 )}
               </div>
 
-              {/* Recent Manual Community Reports (PB05) */}
+              {/* Recent Manual Community Reports */}
               <div>
                 <div
                   style={{
@@ -1224,10 +1878,28 @@ export function HeatMapDashboard({
             </>
           )}
 
+          {isAdmin && isEditMode && selectedRoomAnalytics && (
+            <ZoneEditorCard
+              key={`${selectedRoomAnalytics.room.id}-${selectedRoomAnalytics.room.left}-${selectedRoomAnalytics.room.top}-${selectedRoomAnalytics.room.width}-${selectedRoomAnalytics.room.height}`}
+              room={selectedRoomAnalytics.room}
+              floorHeight={floorHeight}
+              floorWidth={floorWidth}
+              isRedrawingThis={activeTool === 'redraw_selected'}
+              onSaveRoom={handleSaveRoomEdits}
+              onStartRedraw={() => {
+                setDrawCorner1(null);
+                setActiveTool((prev) =>
+                  prev === 'redraw_selected' ? null : 'redraw_selected'
+                );
+              }}
+              onDeleteRoom={handleDeleteRoomZone}
+            />
+          )}
+
           {/* Quick Room Selector Strip */}
           <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '10px' }}>
             <div style={{ fontSize: '11px', fontWeight: '700', color: '#64748b', marginBottom: '6px' }}>
-              5TH FLOOR ROOMS (CLICK TO INSPECT)
+              {(activeRooms[0]?.floor || 'CAMPUS FLOOR').toUpperCase()} ROOMS (CLICK TO INSPECT)
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               {roomAnalyticsList.map(({ room, condition }) => {
