@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { collection, getDocs, orderBy, query } from "firebase/firestore";
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  serverTimestamp,
+  setDoc,
+} from "firebase/firestore";
 import { auth, db } from "../firebaseConfig";
 import { useAuth } from "../context/useAuth";
 import HeatMapDashboard from "./HeatMapDashboard";
@@ -14,6 +22,52 @@ import { BUILT_IN_FLOORS, getRoomsForFloorPlan } from "../data/campusRooms";
 const DEFAULT_BUILT_IN_PLAN =
   BUILT_IN_FLOORS.find((f) => f.id === "campus-building-fl6") ||
   BUILT_IN_FLOORS[0];
+
+const MAX_FIRESTORE_DATA_URL_BYTES = 750 * 1024;
+
+function formatFloorPlanTitle(plan) {
+  const rawBuilding = (plan.building || "Interweave")
+    .replace(/^CIIT\s+/i, "")
+    .trim();
+  const buildingName = /^main campus$/i.test(rawBuilding)
+    ? "Interweave"
+    : rawBuilding || "Interweave";
+  const floorName = (plan.floor || plan.floorLabel || plan.name || "")
+    .replace(/\s*&\s*Grounds$/i, "")
+    .trim();
+  if (buildingName && floorName) {
+    return `CIIT ${buildingName} - ${floorName}`;
+  }
+  return plan.name || plan.label || "Untitled Floor Plan";
+}
+
+function readFileAsDataUrl(selectedFile) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Failed to read image file."));
+    reader.readAsDataURL(selectedFile);
+  });
+}
+
+function getCreatedAtMs(plan) {
+  if (!plan?.createdAt) return 0;
+  if (typeof plan.createdAt?.seconds === "number") {
+    return plan.createdAt.seconds * 1000;
+  }
+  const parsed = Date.parse(plan.createdAt);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+const lightControlStyle = {
+  padding: "7px 10px",
+  borderRadius: "4px",
+  border: "1px solid #cbd5e1",
+  fontSize: "13px",
+  backgroundColor: "#ffffff",
+  color: "#0f172a",
+  colorScheme: "light",
+};
 
 export default function FloorPlanManager({
   points = null,
@@ -30,23 +84,50 @@ export default function FloorPlanManager({
 }) {
   const { currentUser, isAdmin: authIsAdmin } = useAuth();
   const [uploadedPlans, setUploadedPlans] = useState([]);
-  const [selectedId, setSelectedId] = useState(floorPlanId || DEFAULT_BUILT_IN_PLAN.id);
+  const [selectedId, setSelectedId] = useState(
+    floorPlanId || DEFAULT_BUILT_IN_PLAN.id
+  );
   const [hasAdminClaim, setHasAdminClaim] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  // Upload form state
   const [name, setName] = useState("");
-  const [building, setBuilding] = useState("");
+  const [building, setBuilding] = useState("Interweave");
   const [floor, setFloor] = useState("");
   const [file, setFile] = useState(null);
+
+  // Edit selected floor plan state
+  const [editingPlan, setEditingPlan] = useState(null);
 
   const isAdmin = Boolean(authIsAdmin || hasAdminClaim);
 
   const allFloorPlans = useMemo(() => {
-    return [...BUILT_IN_FLOORS, ...uploadedPlans];
+    const builtInIds = new Set(BUILT_IN_FLOORS.map((f) => f.id));
+    const firestoreById = new Map(uploadedPlans.map((p) => [p.id, p]));
+
+    const mergedBuiltIn = BUILT_IN_FLOORS.map((builtIn) => {
+      const override = firestoreById.get(builtIn.id);
+      if (!override) return builtIn;
+      return {
+        ...builtIn,
+        ...override,
+        id: builtIn.id,
+        floorPlanId: override.floorPlanId || builtIn.floorPlanId,
+        fileUrl: override.fileUrl || builtIn.fileUrl,
+        isBuiltIn: true,
+      };
+    });
+
+    const customOnlyPlans = uploadedPlans.filter(
+      (plan) => !builtInIds.has(plan.id) && !builtInIds.has(plan.floorPlanId)
+    );
+
+    return [...mergedBuiltIn, ...customOnlyPlans];
   }, [uploadedPlans]);
 
   const loadFloorPlans = useCallback(async () => {
@@ -55,34 +136,35 @@ export default function FloorPlanManager({
 
     try {
       if (auth.currentUser) {
-        const result = await getFloorPlans();
-        const plans = Array.isArray(result) ? result : [];
-        setUploadedPlans(plans);
-        setSelectedId((currentId) => {
-          if (
-            BUILT_IN_FLOORS.some((plan) => plan.id === currentId) ||
-            plans.some((plan) => plan.id === currentId)
-          ) {
-            return currentId;
-          }
-          return plans[0]?.id || DEFAULT_BUILT_IN_PLAN.id;
-        });
-        return;
+        try {
+          const result = await getFloorPlans();
+          const plans = Array.isArray(result) ? result : [];
+          setUploadedPlans(plans);
+          setSelectedId((currentId) => {
+            if (
+              BUILT_IN_FLOORS.some((plan) => plan.id === currentId) ||
+              plans.some((plan) => plan.id === currentId)
+            ) {
+              return currentId;
+            }
+            return plans[0]?.id || DEFAULT_BUILT_IN_PLAN.id;
+          });
+          return;
+        } catch {
+          // Local Express API offline; query Cloud Firestore directly below
+        }
       }
-    } catch {
-      // Fall back to direct Firestore query if local Express API is offline
-      try {
-        const snapshot = await getDocs(
-          query(collection(db, "floorPlans"), orderBy("createdAt", "desc"))
-        );
-        const firestorePlans = snapshot.docs.map((docSnap) => ({
+
+      const snapshot = await getDocs(collection(db, "floorPlans"));
+      const firestorePlans = snapshot.docs
+        .map((docSnap) => ({
           id: docSnap.id,
           ...docSnap.data(),
-        }));
-        setUploadedPlans(firestorePlans);
-      } catch {
-        // Keep built-in default floor plan active without blocking the dashboard
-      }
+        }))
+        .sort((a, b) => getCreatedAtMs(b) - getCreatedAtMs(a));
+      setUploadedPlans(firestorePlans);
+    } catch {
+      // Keep built-in default floor plans active without blocking the dashboard
     } finally {
       setLoading(false);
     }
@@ -123,7 +205,8 @@ export default function FloorPlanManager({
 
   const selectedFloorPlan =
     allFloorPlans.find((plan) => plan.id === selectedId) ||
-    DEFAULT_BUILT_IN_PLAN;
+    allFloorPlans.find((plan) => plan.id === DEFAULT_BUILT_IN_PLAN.id) ||
+    allFloorPlans[0];
 
   const activeFloorPlanId =
     selectedFloorPlan.floorPlanId || selectedFloorPlan.id || floorPlanId;
@@ -160,29 +243,53 @@ export default function FloorPlanManager({
     setMessage("");
 
     try {
-      const formData = new FormData();
+      let uploadedId = null;
 
-      formData.append("name", name);
-      formData.append("building", building);
-      formData.append("floor", floor);
-      formData.append("floorPlan", file);
+      try {
+        const formData = new FormData();
+        formData.append("name", name.trim());
+        formData.append("building", building.trim());
+        formData.append("floor", floor.trim());
+        formData.append("floorPlan", file);
 
-      const result = await uploadFloorPlan(formData);
+        const result = await uploadFloorPlan(formData);
+        uploadedId = result?.id || null;
+      } catch {
+        // Fallback: save lightweight SVG / image directly to Cloud Firestore when Express API isn't running
+        if (file.size > MAX_FIRESTORE_DATA_URL_BYTES) {
+          throw new Error(
+            "Image exceeds 750 KB for direct Firestore storage. Please export as a lightweight SVG (< 750 KB) or start the local upload server."
+          );
+        }
+        const dataUrl = await readFileAsDataUrl(file);
+        const docRef = await addDoc(collection(db, "floorPlans"), {
+          name: name.trim(),
+          building: building.trim(),
+          floor: floor.trim(),
+          fileUrl: dataUrl,
+          mimeType: file.type || "image/svg+xml",
+          fileSize: file.size,
+          createdBy: auth.currentUser?.uid || null,
+          createdAt: serverTimestamp(),
+          updatedAt: new Date().toISOString(),
+        });
+        uploadedId = docRef.id;
+      }
 
       await loadFloorPlans();
 
-      if (result.id) {
-        setSelectedId(result.id);
+      if (uploadedId) {
+        setSelectedId(uploadedId);
       }
 
       setName("");
-      setBuilding("");
+      setBuilding("Interweave");
       setFloor("");
       setFile(null);
 
       event.target.reset();
 
-      setMessage("Floor plan uploaded successfully.");
+      setMessage("Floor plan uploaded and saved to Cloud Firestore.");
     } catch (err) {
       setError(err.message || "Floor-plan upload failed.");
     } finally {
@@ -190,11 +297,68 @@ export default function FloorPlanManager({
     }
   }
 
+  function openEditModal() {
+    if (!selectedFloorPlan) return;
+    setError("");
+    setMessage("");
+    setEditingPlan({
+      id: selectedFloorPlan.id,
+      name: selectedFloorPlan.name || formatFloorPlanTitle(selectedFloorPlan),
+      building: selectedFloorPlan.building || "Interweave",
+      floor: selectedFloorPlan.floor || selectedFloorPlan.floorLabel || "",
+      fileUrl: selectedFloorPlan.fileUrl || "",
+      replacementFile: null,
+    });
+  }
+
+  async function handleSaveEdit(event) {
+    event.preventDefault();
+    if (!editingPlan) return;
+
+    setSavingEdit(true);
+    setError("");
+    setMessage("");
+
+    try {
+      let nextFileUrl = editingPlan.fileUrl;
+
+      if (editingPlan.replacementFile) {
+        if (editingPlan.replacementFile.size > MAX_FIRESTORE_DATA_URL_BYTES) {
+          throw new Error(
+            "Replacement file exceeds 750 KB for direct Firestore storage. Please use a compressed image or lightweight SVG."
+          );
+        }
+        nextFileUrl = await readFileAsDataUrl(editingPlan.replacementFile);
+      }
+
+      await setDoc(
+        doc(db, "floorPlans", editingPlan.id),
+        {
+          name: editingPlan.name.trim(),
+          building: editingPlan.building.trim(),
+          floor: editingPlan.floor.trim(),
+          fileUrl: nextFileUrl,
+          floorPlanId: selectedFloorPlan.floorPlanId || editingPlan.id,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+
+      setEditingPlan(null);
+      await loadFloorPlans();
+      setMessage("Floor plan details saved to Cloud Firestore.");
+    } catch (err) {
+      setError(err.message || "Unable to update floor plan.");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   async function handleDelete() {
     if (!selectedFloorPlan || selectedFloorPlan.isBuiltIn) return;
 
     const confirmed = window.confirm(
-      `Delete "${selectedFloorPlan.name}"? This also deletes its image file.`
+      `Delete "${formatFloorPlanTitle(selectedFloorPlan)}"?`
     );
 
     if (!confirmed) return;
@@ -203,7 +367,13 @@ export default function FloorPlanManager({
     setMessage("");
 
     try {
-      await deleteFloorPlan(selectedFloorPlan.id);
+      try {
+        await deleteFloorPlan(selectedFloorPlan.id);
+      } catch {
+        // Direct Firestore deletion when local Express API is offline
+        await deleteDoc(doc(db, "floorPlans", selectedFloorPlan.id));
+      }
+
       setMessage("Floor plan deleted successfully.");
       setSelectedId(DEFAULT_BUILT_IN_PLAN.id);
       await loadFloorPlans();
@@ -230,24 +400,43 @@ export default function FloorPlanManager({
           <strong>Available Floor Plans:</strong>{" "}
           <select
             value={selectedFloorPlan.id}
-            onChange={(event) => setSelectedId(event.target.value)}
+            onChange={(event) => {
+              setSelectedId(event.target.value);
+              setEditingPlan(null);
+            }}
             style={{
+              ...lightControlStyle,
               padding: "6px 10px",
-              borderRadius: "4px",
-              border: "1px solid #cbd5e1",
-              fontSize: "13px",
               marginLeft: "6px",
+              fontWeight: 500,
             }}
           >
             {allFloorPlans.map((plan) => (
               <option key={plan.id} value={plan.id}>
-                {plan.label
-                  ? `${plan.label} (${plan.building})`
-                  : `${plan.name} — ${plan.building}, ${plan.floor}`}
+                {formatFloorPlanTitle(plan)}
               </option>
             ))}
           </select>
         </label>
+
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={openEditModal}
+            style={{
+              padding: "6px 12px",
+              backgroundColor: editingPlan ? "#1d4ed8" : "#eff6ff",
+              color: editingPlan ? "#ffffff" : "#1d4ed8",
+              border: "1px solid #93c5fd",
+              borderRadius: "4px",
+              fontSize: "12px",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            ✎ Edit Floor Plan
+          </button>
+        )}
 
         {isAdmin && selectedFloorPlan && !selectedFloorPlan.isBuiltIn && (
           <button
@@ -287,6 +476,129 @@ export default function FloorPlanManager({
         </button>
       </section>
 
+      {isAdmin && editingPlan && (
+        <form
+          onSubmit={handleSaveEdit}
+          style={{
+            padding: 16,
+            backgroundColor: "#eff6ff",
+            border: "1px solid #93c5fd",
+            borderRadius: 8,
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 8,
+            }}
+          >
+            <h3 style={{ margin: 0, fontSize: "15px", color: "#1e3a8a" }}>
+              Edit Floor Plan — {formatFloorPlanTitle(selectedFloorPlan)}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setEditingPlan(null)}
+              style={{
+                padding: "4px 10px",
+                backgroundColor: "#ffffff",
+                color: "#334155",
+                border: "1px solid #cbd5e1",
+                borderRadius: "4px",
+                fontSize: "12px",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+              gap: "10px",
+            }}
+          >
+            <input
+              value={editingPlan.building}
+              onChange={(e) =>
+                setEditingPlan({ ...editingPlan, building: e.target.value })
+              }
+              placeholder="Building (e.g., Interweave)"
+              required
+              style={lightControlStyle}
+            />
+
+            <input
+              value={editingPlan.floor}
+              onChange={(e) =>
+                setEditingPlan({ ...editingPlan, floor: e.target.value })
+              }
+              placeholder="Floor (e.g., 5th Floor)"
+              required
+              style={lightControlStyle}
+            />
+
+            <input
+              value={editingPlan.name}
+              onChange={(e) =>
+                setEditingPlan({ ...editingPlan, name: e.target.value })
+              }
+              placeholder="Display title"
+              required
+              style={lightControlStyle}
+            />
+
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
+              onChange={(e) =>
+                setEditingPlan({
+                  ...editingPlan,
+                  replacementFile: e.target.files?.[0] || null,
+                })
+              }
+              title="Optional: replace floor plan SVG or image"
+              style={{
+                fontSize: "12px",
+                alignSelf: "center",
+                color: "#0f172a",
+                colorScheme: "light",
+              }}
+            />
+          </div>
+
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <button
+              type="submit"
+              disabled={savingEdit}
+              style={{
+                padding: "7px 14px",
+                backgroundColor: "#1d4ed8",
+                color: "#ffffff",
+                border: "none",
+                borderRadius: "4px",
+                fontSize: "13px",
+                fontWeight: 600,
+                cursor: savingEdit ? "not-allowed" : "pointer",
+              }}
+            >
+              {savingEdit ? "Saving..." : "Save Changes"}
+            </button>
+            <span style={{ fontSize: "12px", color: "#475569" }}>
+              Updates are saved in Cloud Firestore so your team sees them right away.
+            </span>
+          </div>
+        </form>
+      )}
+
       {isAdmin && (
         <form
           onSubmit={handleUpload}
@@ -314,40 +626,25 @@ export default function FloorPlanManager({
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Floor-plan name"
+              placeholder="Floor-plan label (e.g., 1st Floor Lobby)"
               required
-              style={{
-                padding: "7px 10px",
-                borderRadius: "4px",
-                border: "1px solid #cbd5e1",
-                fontSize: "13px",
-              }}
+              style={lightControlStyle}
             />
 
             <input
               value={building}
               onChange={(e) => setBuilding(e.target.value)}
-              placeholder="Building name"
+              placeholder="Building name (e.g., Interweave)"
               required
-              style={{
-                padding: "7px 10px",
-                borderRadius: "4px",
-                border: "1px solid #cbd5e1",
-                fontSize: "13px",
-              }}
+              style={lightControlStyle}
             />
 
             <input
               value={floor}
               onChange={(e) => setFloor(e.target.value)}
-              placeholder="Floor designation"
+              placeholder="Floor designation (e.g., 1st Floor)"
               required
-              style={{
-                padding: "7px 10px",
-                borderRadius: "4px",
-                border: "1px solid #cbd5e1",
-                fontSize: "13px",
-              }}
+              style={lightControlStyle}
             />
 
             <input
@@ -355,7 +652,12 @@ export default function FloorPlanManager({
               accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
               onChange={(e) => setFile(e.target.files?.[0] || null)}
               required
-              style={{ fontSize: "13px", alignSelf: "center" }}
+              style={{
+                fontSize: "13px",
+                alignSelf: "center",
+                color: "#0f172a",
+                colorScheme: "light",
+              }}
             />
           </div>
 

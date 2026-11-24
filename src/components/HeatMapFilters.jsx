@@ -113,10 +113,11 @@ export function HeatMapFilters({
                 padding: "6px 10px",
                 borderRadius: "4px",
                 border: "1px solid #cbd5e1",
-                backgroundColor: "#f8fafc",
+                backgroundColor: "#ffffff",
                 fontSize: "13px",
                 fontWeight: "600",
                 color: "#0f172a",
+                colorScheme: "light",
               }}
             >
               <option value="rssi">Signal Strength (dBm)</option>
@@ -141,6 +142,8 @@ export function HeatMapFilters({
                 borderRadius: "4px",
                 border: "1px solid #cbd5e1",
                 backgroundColor: "#ffffff",
+                color: "#0f172a",
+                colorScheme: "light",
                 fontSize: "13px",
                 minWidth: "150px",
               }}
@@ -171,6 +174,8 @@ export function HeatMapFilters({
                 borderRadius: "4px",
                 border: "1px solid #cbd5e1",
                 backgroundColor: "#ffffff",
+                color: "#0f172a",
+                colorScheme: "light",
                 fontSize: "13px",
                 minWidth: "200px",
               }}
@@ -205,6 +210,8 @@ export function HeatMapFilters({
                 borderRadius: "4px",
                 border: "1px solid #cbd5e1",
                 backgroundColor: "#ffffff",
+                color: "#0f172a",
+                colorScheme: "light",
                 fontSize: "13px",
               }}
             >

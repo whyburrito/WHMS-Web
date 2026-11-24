@@ -736,10 +736,17 @@ export function HeatMapDashboard({
     }
 
     if (isAdmin && floorPlanId) {
+      const floorLabel =
+        (Array.isArray(nextZones) && nextZones[0]?.floor) ||
+        rooms[0]?.floor ||
+        undefined;
       try {
         await setDoc(
           doc(db, 'floorPlans', floorPlanId),
           {
+            floorPlanId,
+            building: 'Interweave',
+            ...(floorLabel ? { floor: floorLabel } : {}),
             customZones: nextZones,
             updatedAt: new Date().toISOString(),
           },

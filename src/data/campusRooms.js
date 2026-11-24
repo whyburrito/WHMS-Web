@@ -1,5 +1,5 @@
 /* Shared Campus Room Spatial Model & Signal Strength Thresholds
-Matches whms_mobile (lib/models/campus_room.dart) and public/sample-floor-plan.svg (1000 x 800).
+Matches whms_mobile (lib/models/campus_room.dart) and CIIT Interweave SVG floor plans (1000 x 800).
  */
 
 import {
