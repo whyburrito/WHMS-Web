@@ -60,6 +60,8 @@ function getCreatedAtMs(plan) {
 }
 
 const lightControlStyle = {
+  width: "100%",
+  boxSizing: "border-box",
   padding: "7px 10px",
   borderRadius: "4px",
   border: "1px solid #cbd5e1",
@@ -68,6 +70,31 @@ const lightControlStyle = {
   color: "#0f172a",
   colorScheme: "light",
 };
+
+function LabeledField({ label, children }) {
+  return (
+    <label
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: "4px",
+        textAlign: "left",
+      }}
+    >
+      <span
+        style={{
+          fontSize: "11px",
+          fontWeight: 700,
+          color: "#475569",
+          letterSpacing: "0.02em",
+        }}
+      >
+        {label}
+      </span>
+      {children}
+    </label>
+  );
+}
 
 export default function FloorPlanManager({
   points = null,
@@ -486,7 +513,8 @@ export default function FloorPlanManager({
             borderRadius: 8,
             display: "flex",
             flexDirection: "column",
-            gap: 10,
+            gap: 12,
+            textAlign: "left",
           }}
         >
           <div
@@ -523,56 +551,65 @@ export default function FloorPlanManager({
             style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-              gap: "10px",
+              gap: "12px",
+              alignItems: "end",
             }}
           >
-            <input
-              value={editingPlan.building}
-              onChange={(e) =>
-                setEditingPlan({ ...editingPlan, building: e.target.value })
-              }
-              placeholder="Building (e.g., Interweave)"
-              required
-              style={lightControlStyle}
-            />
+            <LabeledField label="BUILDING NAME">
+              <input
+                value={editingPlan.building}
+                onChange={(e) =>
+                  setEditingPlan({ ...editingPlan, building: e.target.value })
+                }
+                placeholder="Building (e.g., Interweave)"
+                required
+                style={lightControlStyle}
+              />
+            </LabeledField>
 
-            <input
-              value={editingPlan.floor}
-              onChange={(e) =>
-                setEditingPlan({ ...editingPlan, floor: e.target.value })
-              }
-              placeholder="Floor (e.g., 5th Floor)"
-              required
-              style={lightControlStyle}
-            />
+            <LabeledField label="FLOOR DESIGNATION">
+              <input
+                value={editingPlan.floor}
+                onChange={(e) =>
+                  setEditingPlan({ ...editingPlan, floor: e.target.value })
+                }
+                placeholder="Floor (e.g., 5th Floor)"
+                required
+                style={lightControlStyle}
+              />
+            </LabeledField>
 
-            <input
-              value={editingPlan.name}
-              onChange={(e) =>
-                setEditingPlan({ ...editingPlan, name: e.target.value })
-              }
-              placeholder="Display title"
-              required
-              style={lightControlStyle}
-            />
+            <LabeledField label="DISPLAY TITLE">
+              <input
+                value={editingPlan.name}
+                onChange={(e) =>
+                  setEditingPlan({ ...editingPlan, name: e.target.value })
+                }
+                placeholder="Display title"
+                required
+                style={lightControlStyle}
+              />
+            </LabeledField>
 
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
-              onChange={(e) =>
-                setEditingPlan({
-                  ...editingPlan,
-                  replacementFile: e.target.files?.[0] || null,
-                })
-              }
-              title="Optional: replace floor plan SVG or image"
-              style={{
-                fontSize: "12px",
-                alignSelf: "center",
-                color: "#0f172a",
-                colorScheme: "light",
-              }}
-            />
+            <LabeledField label="REPLACEMENT FILE (SVG, PNG, JPG, WEBP — OPTIONAL)">
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
+                onChange={(e) =>
+                  setEditingPlan({
+                    ...editingPlan,
+                    replacementFile: e.target.files?.[0] || null,
+                  })
+                }
+                title="Optional: replace floor plan SVG or image"
+                style={{
+                  fontSize: "12px",
+                  padding: "5px 0",
+                  color: "#0f172a",
+                  colorScheme: "light",
+                }}
+              />
+            </LabeledField>
           </div>
 
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -609,7 +646,8 @@ export default function FloorPlanManager({
             borderRadius: 8,
             display: "flex",
             flexDirection: "column",
-            gap: 10,
+            gap: 12,
+            textAlign: "left",
           }}
         >
           <h3 style={{ margin: 0, fontSize: "16px", color: "#0f172a" }}>
@@ -620,45 +658,54 @@ export default function FloorPlanManager({
             style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-              gap: "10px",
+              gap: "12px",
+              alignItems: "end",
             }}
           >
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Floor-plan label (e.g., 1st Floor Lobby)"
-              required
-              style={lightControlStyle}
-            />
+            <LabeledField label="FLOOR PLAN LABEL">
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Floor-plan label (e.g., 1st Floor Lobby)"
+                required
+                style={lightControlStyle}
+              />
+            </LabeledField>
 
-            <input
-              value={building}
-              onChange={(e) => setBuilding(e.target.value)}
-              placeholder="Building name (e.g., Interweave)"
-              required
-              style={lightControlStyle}
-            />
+            <LabeledField label="BUILDING NAME">
+              <input
+                value={building}
+                onChange={(e) => setBuilding(e.target.value)}
+                placeholder="Building name (e.g., Interweave)"
+                required
+                style={lightControlStyle}
+              />
+            </LabeledField>
 
-            <input
-              value={floor}
-              onChange={(e) => setFloor(e.target.value)}
-              placeholder="Floor designation (e.g., 1st Floor)"
-              required
-              style={lightControlStyle}
-            />
+            <LabeledField label="FLOOR DESIGNATION">
+              <input
+                value={floor}
+                onChange={(e) => setFloor(e.target.value)}
+                placeholder="Floor designation (e.g., 1st Floor)"
+                required
+                style={lightControlStyle}
+              />
+            </LabeledField>
 
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
-              onChange={(e) => setFile(e.target.files?.[0] || null)}
-              required
-              style={{
-                fontSize: "13px",
-                alignSelf: "center",
-                color: "#0f172a",
-                colorScheme: "light",
-              }}
-            />
+            <LabeledField label="FLOOR PLAN FILE (SVG, PNG, JPG, WEBP)">
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
+                onChange={(e) => setFile(e.target.files?.[0] || null)}
+                required
+                style={{
+                  fontSize: "13px",
+                  padding: "5px 0",
+                  color: "#0f172a",
+                  colorScheme: "light",
+                }}
+              />
+            </LabeledField>
           </div>
 
           <div>

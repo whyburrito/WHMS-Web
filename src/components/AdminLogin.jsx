@@ -118,36 +118,46 @@ export function AdminLogin() {
 
       <form
         onSubmit={handleSubmit}
-        style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}
+        style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end', textAlign: 'left' }}
       >
-        <input
-          type="email"
-          placeholder="Admin Email (e.g., admin@ciit.edu.ph)"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-          style={{
-            padding: '8px 12px',
-            border: '1px solid #cbd5e1',
-            borderRadius: '4px',
-            minWidth: '250px',
-            fontSize: '13px',
-          }}
-        />
-        <input
-          type="password"
-          placeholder="Administrator Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-          style={{
-            padding: '8px 12px',
-            border: '1px solid #cbd5e1',
-            borderRadius: '4px',
-            minWidth: '190px',
-            fontSize: '13px',
-          }}
-        />
+        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <span style={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>
+            ADMINISTRATOR EMAIL
+          </span>
+          <input
+            type="email"
+            placeholder="e.g., admin@ciit.edu.ph"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            style={{
+              padding: '8px 12px',
+              border: '1px solid #cbd5e1',
+              borderRadius: '4px',
+              minWidth: '250px',
+              fontSize: '13px',
+            }}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <span style={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>
+            PASSWORD
+          </span>
+          <input
+            type="password"
+            placeholder="Administrator Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            style={{
+              padding: '8px 12px',
+              border: '1px solid #cbd5e1',
+              borderRadius: '4px',
+              minWidth: '190px',
+              fontSize: '13px',
+            }}
+          />
+        </label>
         <button
           type="submit"
           disabled={submitting}
