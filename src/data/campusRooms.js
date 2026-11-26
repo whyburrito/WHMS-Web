@@ -295,12 +295,53 @@ export function classifyManualQuality(quality) {
   return SIGNAL_CONDITIONS[normalized] || SIGNAL_CONDITIONS.no_data;
 }
 
-/* Checks if a record belongs to a given room by room name or SVG (x, y) bounding box
+/* Checks if a record belongs to a given room by room name (or room aliases) or SVG (x, y) bounding box
  */
 export function recordMatchesRoom(record, room) {
   if (!record || !room) return false;
   if (typeof record.room === "string" && record.room.trim() !== "") {
-    return record.room.trim().toLowerCase() === room.name.toLowerCase();
+    const recRoom = record.room.trim().toLowerCase();
+    if (recRoom === room.name.toLowerCase()) return true;
+    if (
+      Array.isArray(room.aliases) &&
+      room.aliases.some((alias) => String(alias).trim().toLowerCase() === recRoom)
+    ) {
+      return true;
+    }
+    // Legacy alias compatibility for merged 5th and 6th floor zones
+    if (
+      room.name === "Room 604, 605, 606, 607" &&
+      (recRoom === "room 604, 605, 606" || recRoom === "room 607")
+    ) {
+      return true;
+    }
+    if (
+      room.name === "Room 501, 502" &&
+      (recRoom === "room 501, 502 - hallway" || recRoom === "room 501" || recRoom === "room 502")
+    ) {
+      return true;
+    }
+    if (
+      room.name === "Room 505, 506, 507" &&
+      (recRoom === "room 505, 507 - hallway" || recRoom === "room 505, 506, 507 - hallway")
+    ) {
+      return true;
+    }
+    if (
+      room.name === "Room 601, 602" &&
+      (recRoom === "room 601, 602 - hallway" ||
+        recRoom === "room 601 - inside" ||
+        recRoom === "room 602 - inside")
+    ) {
+      return true;
+    }
+    if (
+      room.name === "Room 603" &&
+      recRoom === "room 603 - hallway (just outside the room)"
+    ) {
+      return true;
+    }
+    return false;
   }
   const x = typeof record.x === "number" ? record.x : record.longitude;
   const y = typeof record.y === "number" ? record.y : record.latitude;

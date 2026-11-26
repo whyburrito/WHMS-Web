@@ -136,22 +136,32 @@ export default function FloorPlanManager({
   const allFloorPlans = useMemo(() => {
     const builtInIds = new Set(BUILT_IN_FLOORS.map((f) => f.id));
     const firestoreById = new Map(uploadedPlans.map((p) => [p.id, p]));
+    const consumedUploadIds = new Set();
 
     const mergedBuiltIn = BUILT_IN_FLOORS.map((builtIn) => {
-      const override = firestoreById.get(builtIn.id);
+      let override = firestoreById.get(builtIn.id);
+      if (!override && builtIn.id === "campus-building-fl8") {
+        override = uploadedPlans.find((p) =>
+          /8th|bleachers/i.test(`${p.floor || ""} ${p.name || ""}`)
+        );
+      }
       if (!override) return builtIn;
+      consumedUploadIds.add(override.id);
       return {
         ...builtIn,
         ...override,
         id: builtIn.id,
-        floorPlanId: override.floorPlanId || builtIn.floorPlanId,
+        floorPlanId: builtIn.floorPlanId,
         fileUrl: override.fileUrl || builtIn.fileUrl,
         isBuiltIn: true,
       };
     });
 
     const customOnlyPlans = uploadedPlans.filter(
-      (plan) => !builtInIds.has(plan.id) && !builtInIds.has(plan.floorPlanId)
+      (plan) =>
+        !builtInIds.has(plan.id) &&
+        !builtInIds.has(plan.floorPlanId) &&
+        !consumedUploadIds.has(plan.id)
     );
 
     return [...mergedBuiltIn, ...customOnlyPlans];
@@ -189,6 +199,38 @@ export default function FloorPlanManager({
           ...docSnap.data(),
         }))
         .sort((a, b) => getCreatedAtMs(b) - getCreatedAtMs(a));
+
+      // Automatically link any custom-uploaded 8th Floor/Bleachers SVG to canonical campus-building-fl8
+      const hasCanonicalFl8 = firestorePlans.some(
+        (p) => p.id === "campus-building-fl8" && p.fileUrl
+      );
+      const customFl8 = firestorePlans.find(
+        (p) =>
+          p.id !== "campus-building-fl8" &&
+          /8th|bleachers/i.test(`${p.floor || ""} ${p.name || ""}`) &&
+          p.fileUrl
+      );
+      if (customFl8 && !hasCanonicalFl8 && auth.currentUser) {
+        try {
+          await setDoc(
+            doc(db, "floorPlans", "campus-building-fl8"),
+            {
+              floorPlanId: "campus-building-fl8",
+              name: "CIIT Interweave - 8th Floor/Bleachers",
+              building: customFl8.building || "Interweave",
+              floor: "8th Floor/Bleachers",
+              fileUrl: customFl8.fileUrl,
+              customZones: getRoomsForFloorPlan("campus-building-fl8"),
+              updatedAt: new Date().toISOString(),
+            },
+            { merge: true }
+          );
+          await deleteDoc(doc(db, "floorPlans", customFl8.id));
+        } catch {
+          // Ignore if non-admin or offline
+        }
+      }
+
       setUploadedPlans(firestorePlans);
     } catch {
       // Keep built-in default floor plans active without blocking the dashboard

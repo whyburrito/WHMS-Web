@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { collection, onSnapshot } from 'firebase/firestore';
 import { AdminOnlyGate } from './AuthGuards';
 import useAccessPoints from '../hooks/useAccessPoints';
 import useTelemetryData from '../hooks/useTelemetryData';
@@ -12,26 +13,35 @@ import {
 } from '../data/campusRooms';
 
 const STATUS_OPTIONS = ['active', 'inactive', 'faulty'];
-const FLOORS = BUILT_IN_FLOORS.map((floor) => ({
+const DEFAULT_FLOORS = BUILT_IN_FLOORS.map((floor) => ({
   id: floor.floorPlanId,
   label: floor.floorLabel,
   rooms: CAMPUS_ROOMS_BY_FLOOR[floor.floorPlanId] || [],
 }));
 const DEFAULT_FLOOR_PLAN_ID =
-  FLOORS.find((floor) => floor.id === 'campus-building-fl6')?.id || FLOORS[0].id;
+  DEFAULT_FLOORS.find((floor) => floor.id === 'campus-building-fl6')?.id || DEFAULT_FLOORS[0].id;
 const DISCOVERED_COLUMNS = ['BSSID', 'SSID', 'Strongest room', 'Strongest RSSI', 'Seen in', 'Registration', 'Actions'];
 const REGISTERED_COLUMNS = ['Label', 'BSSID', 'SSID', 'Floor', 'Room', 'Status', 'Actions'];
 
 const normalizeBssid = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
-const findFloor = (floorPlanId) => FLOORS.find((floor) => floor.id === floorPlanId);
-const findRoom = (floorPlanId, roomName) => findFloor(floorPlanId)?.rooms.find((room) => room.name === roomName);
-const findRoomAnywhere = (roomName) =>
-  ALL_CAMPUS_ROOMS.find((room) => room.name.toLowerCase() === String(roomName || '').trim().toLowerCase());
-const floorLabel = (floorPlanId) => findFloor(floorPlanId)?.label || floorPlanId || '—';
 const pillClass = (status) => `ap-pill ap-pill--${STATUS_OPTIONS.includes(status) ? status : 'inactive'}`;
 
-function discoverBssids(records) {
+function loadLocalFloorZones(floorPlanId) {
+  if (!floorPlanId || typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(`whms_floor_zones_${floorPlanId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function discoverBssids(records, allRooms = ALL_CAMPUS_ROOMS) {
   const byBssid = new Map();
+  const findRoomInList = (roomName) =>
+    allRooms.find((room) => room.name.toLowerCase() === String(roomName || '').trim().toLowerCase());
 
   records.forEach((record) => {
     const bssid = normalizeBssid(record.bssid || record.BSSID || record.macAddress);
@@ -55,7 +65,7 @@ function discoverBssids(records) {
       entry.rssi = rssi;
       entry.room = room;
       entry.ssid = record.ssid || record.SSID || entry.ssid;
-      entry.floorPlanId = record.floorPlanId || findRoomAnywhere(room)?.floorPlanId || entry.floorPlanId;
+      entry.floorPlanId = record.floorPlanId || findRoomInList(room)?.floorPlanId || entry.floorPlanId;
     }
     byBssid.set(bssid, entry);
   });
@@ -106,7 +116,7 @@ function TableCard({ title, subtitle, columns, isEmpty, emptyMessage, children }
   );
 }
 
-function AccessPointForm({ editing, setEditing, onSave, onCancel }) {
+function AccessPointForm({ editing, setEditing, floors, findFloor, findRoom, onSave, onCancel }) {
   const update = (field) => (event) => setEditing({ ...editing, [field]: event.target.value });
   const floor = findFloor(editing.floorPlanId);
   const floorRooms = floor?.rooms || [];
@@ -165,7 +175,7 @@ function AccessPointForm({ editing, setEditing, onSave, onCancel }) {
         </Field>
         <Field label="Floor">
           <select className="ap-input" required value={editing.floorPlanId} onChange={changeFloor}>
-            {FLOORS.map((item) => (
+            {floors.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.label}
               </option>
@@ -220,10 +230,72 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
   const [actionSuccess, setActionSuccess] = useState(null);
   const [seeding, setSeeding] = useState(false);
   const [showSampleData, setShowSampleData] = useState(sampleTelemetryRecords.length > 0);
+  const [firestoreZonesByFloor, setFirestoreZonesByFloor] = useState({});
+
+  // Sync live customZones from Firestore floorPlans collection so the Room dropdown
+  // matches any room zone edits or renames made in the Heat Map Room Inspector
+  useEffect(() => {
+    const unsubscribe = onSnapshot(
+      collection(db, 'floorPlans'),
+      (snapshot) => {
+        const next = {};
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          const fpId = data?.floorPlanId || docSnap.id;
+          if (Array.isArray(data?.customZones)) {
+            next[fpId] = data.customZones;
+          } else if (data?.customZones === null) {
+            next[fpId] = null;
+          }
+        });
+        setFirestoreZonesByFloor(next);
+      },
+      () => {
+        // Ignore read/offline fallback cleanly
+      }
+    );
+    return () => unsubscribe();
+  }, []);
+
+  const floors = useMemo(() => {
+    return BUILT_IN_FLOORS.map((floor) => {
+      const fpId = floor.floorPlanId;
+      const firestoreZones = firestoreZonesByFloor[fpId];
+      const localZones = firestoreZones === undefined ? loadLocalFloorZones(fpId) : null;
+      const builtInRooms = CAMPUS_ROOMS_BY_FLOOR[fpId] || [];
+      const rooms = Array.isArray(firestoreZones)
+        ? firestoreZones
+        : Array.isArray(localZones)
+          ? localZones
+          : builtInRooms;
+      return {
+        id: fpId,
+        label: floor.floorLabel,
+        rooms,
+      };
+    });
+  }, [firestoreZonesByFloor]);
+
+  const allActiveRooms = useMemo(() => floors.flatMap((f) => f.rooms), [floors]);
+  const findFloor = (floorPlanId) => floors.find((floor) => floor.id === floorPlanId);
+  const findRoom = (floorPlanId, roomName) =>
+    findFloor(floorPlanId)?.rooms.find((room) => room.name === roomName);
+  const findRoomAnywhere = (roomName) =>
+    allActiveRooms.find(
+      (room) => room.name.toLowerCase() === String(roomName || '').trim().toLowerCase()
+    ) ||
+    ALL_CAMPUS_ROOMS.find(
+      (room) => room.name.toLowerCase() === String(roomName || '').trim().toLowerCase()
+    );
+  const floorLabel = (floorPlanId) => findFloor(floorPlanId)?.label || floorPlanId || '—';
 
   const discoveries = useMemo(
-    () => discoverBssids(showSampleData ? [...telemetryRecords, ...sampleTelemetryRecords] : telemetryRecords),
-    [showSampleData, telemetryRecords, sampleTelemetryRecords]
+    () =>
+      discoverBssids(
+        showSampleData ? [...telemetryRecords, ...sampleTelemetryRecords] : telemetryRecords,
+        allActiveRooms
+      ),
+    [showSampleData, telemetryRecords, sampleTelemetryRecords, allActiveRooms]
   );
 
   const registeredByBssid = useMemo(
@@ -456,7 +528,15 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
         )}
 
         {editing && (
-          <AccessPointForm editing={editing} setEditing={setEditing} onSave={handleSave} onCancel={closeEditor} />
+          <AccessPointForm
+            editing={editing}
+            setEditing={setEditing}
+            floors={floors}
+            findFloor={findFloor}
+            findRoom={findRoom}
+            onSave={handleSave}
+            onCancel={closeEditor}
+          />
         )}
 
         {loading || telemetryLoading ? (

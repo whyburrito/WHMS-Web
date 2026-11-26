@@ -31,6 +31,7 @@ import {
   classifyManualQuality,
   computeRoomAnalytics,
   manualQualityToIntensity,
+  recordMatchesRoom,
   roomToLeafletBounds,
   svgYToLeafletLat,
 } from '../data/campusRooms';
@@ -339,7 +340,11 @@ function loadSavedFloorZones(floorPlanId) {
     const raw = window.localStorage.getItem(`whms_floor_zones_${floorPlanId}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : null;
+    if (!Array.isArray(parsed)) return null;
+    if (floorPlanId === 'campus-building-fl7') {
+      return parsed.filter((z) => !/bleachers/i.test(String(z?.name || '')));
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -549,9 +554,21 @@ function AccessPointMarkers({
   return accessPoints
     .filter((accessPoint) => !accessPoint.floorPlanId || accessPoint.floorPlanId === floorPlanId)
     .map((accessPoint) => {
-      const room = rooms.find((item) => item.name === accessPoint.room);
-      const x = typeof accessPoint.x === 'number' ? accessPoint.x : room?.centerX;
-      const y = typeof accessPoint.y === 'number' ? accessPoint.y : room?.centerY;
+      const room = rooms.find((item) => recordMatchesRoom({ room: accessPoint.room }, item));
+      const hasPinInsideRoom =
+        room &&
+        typeof accessPoint.x === 'number' &&
+        typeof accessPoint.y === 'number' &&
+        accessPoint.x >= room.left &&
+        accessPoint.x <= room.left + room.width &&
+        accessPoint.y >= room.top &&
+        accessPoint.y <= room.top + room.height;
+      const x = hasPinInsideRoom
+        ? accessPoint.x
+        : (room?.centerX ?? (typeof accessPoint.x === 'number' ? accessPoint.x : undefined));
+      const y = hasPinInsideRoom
+        ? accessPoint.y
+        : (room?.centerY ?? (typeof accessPoint.y === 'number' ? accessPoint.y : undefined));
       if (typeof x !== 'number' || typeof y !== 'number') return null;
       const status = accessPoint.status || 'active';
       const color = status === 'active' ? '#16a34a' : status === 'faulty' ? '#dc2626' : '#64748b';
@@ -658,9 +675,43 @@ export function HeatMapDashboard({
         if (!snapshot.exists()) return;
         const data = snapshot.data();
         if (Array.isArray(data?.customZones)) {
-          setFirestoreZones(data.customZones);
+          const cleanedZones =
+            floorPlanId === 'campus-building-fl7'
+              ? data.customZones.filter((z) => !/bleachers/i.test(String(z?.name || '')))
+              : data.customZones;
+          setFirestoreZones(cleanedZones);
+          setCustomRooms(cleanedZones);
+          if (typeof window !== 'undefined') {
+            try {
+              window.localStorage.setItem(
+                `whms_floor_zones_${floorPlanId}`,
+                JSON.stringify(cleanedZones)
+              );
+            } catch {
+              // Ignore storage quota errors
+            }
+          }
+          if (
+            isAdmin &&
+            floorPlanId === 'campus-building-fl7' &&
+            cleanedZones.length !== data.customZones.length
+          ) {
+            setDoc(
+              doc(db, 'floorPlans', floorPlanId),
+              { customZones: cleanedZones, updatedAt: new Date().toISOString() },
+              { merge: true }
+            ).catch(() => {});
+          }
         } else if (data?.customZones === null) {
           setFirestoreZones(null);
+          setCustomRooms(null);
+          if (typeof window !== 'undefined') {
+            try {
+              window.localStorage.removeItem(`whms_floor_zones_${floorPlanId}`);
+            } catch {
+              // Ignore storage errors
+            }
+          }
         }
       },
       () => {
@@ -668,9 +719,9 @@ export function HeatMapDashboard({
       }
     );
     return () => unsubscribe();
-  }, [floorPlanId]);
+  }, [floorPlanId, isAdmin]);
 
-  const activeRooms = customRooms ?? firestoreZones ?? rooms;
+  const activeRooms = firestoreZones ?? customRooms ?? rooms;
 
   // Real-time Firestore telemetry hook
   const {
@@ -704,10 +755,68 @@ export function HeatMapDashboard({
     });
   }, [baseAccessPoints, localApOverrides]);
 
-  const activeTelemetryRecords =
-    externalTelemetryRecords !== null
-      ? externalTelemetryRecords
-      : firestoreTelemetryRecords;
+  const activeTelemetryRecords = useMemo(() => {
+    const raw =
+      externalTelemetryRecords !== null
+        ? externalTelemetryRecords
+        : firestoreTelemetryRecords;
+    // Filter out any legacy Bleachers record still tagged with 7th floor
+    if (floorPlanId === 'campus-building-fl7') {
+      return raw.filter((r) => !/bleachers/i.test(String(r?.room || '')));
+    }
+    return raw;
+  }, [externalTelemetryRecords, firestoreTelemetryRecords, floorPlanId]);
+
+  // Automatically migrate any 7th-floor Bleachers telemetry doc in Firestore to campus-building-fl8
+  useEffect(() => {
+    if (!isAdmin) return;
+    if (floorPlanId === 'campus-building-fl7') {
+      const legacyBleachers = firestoreTelemetryRecords.filter((r) =>
+        /bleachers/i.test(String(r?.room || ''))
+      );
+      legacyBleachers.forEach((rec) => {
+        if (rec.id) {
+          setDoc(
+            doc(db, 'telemetry', rec.id),
+            {
+              floor: '8th Floor/Bleachers',
+              floorPlanId: 'campus-building-fl8',
+              x: 754,
+              y: 278,
+            },
+            { merge: true }
+          ).catch(() => {});
+        }
+      });
+    } else if (
+      floorPlanId === 'campus-building-fl8' &&
+      !telemetryLoading &&
+      firestoreTelemetryRecords.length === 0
+    ) {
+      setDoc(
+        doc(db, 'telemetry', 'scout-student-81'),
+        {
+          recordId: 'scout-student-81',
+          bssid: 'b2:29:48:f9:9d:e1',
+          ssid: 'Student_CIIT',
+          rssi: -60,
+          frequency: 5180,
+          downloadMbps: null,
+          latencyMs: null,
+          linkSpeedMbps: null,
+          campus: 'CIIT Interweave',
+          floor: '8th Floor/Bleachers',
+          room: 'Bleachers - Right Side',
+          floorPlanId: 'campus-building-fl8',
+          x: 754,
+          y: 278,
+          source: 'campus_site_survey',
+          timestampIso: '2026-11-22T09:20:00.000Z',
+        },
+        { merge: true }
+      ).catch(() => {});
+    }
+  }, [isAdmin, floorPlanId, telemetryLoading, firestoreTelemetryRecords]);
   const activeManualReports =
     externalManualReports !== null
       ? externalManualReports
@@ -834,7 +943,38 @@ export function HeatMapDashboard({
       return externalPoints;
     }
 
-    const basePoints = buildHeatPointsFromRecords(filteredTelemetryRecords, {
+    // Re-anchor room-matched telemetry points around their live edited room bounds
+    // so moving or resizing a room zone moves its heat map blob along with it
+    const roomOccurrences = new Map();
+    const spreadOffsets = [
+      [0, 0],
+      [-36, -24],
+      [38, -22],
+      [-32, 28],
+      [36, 26],
+      [0, -42],
+      [0, 42],
+    ];
+    const alignedRecords = filteredTelemetryRecords.map((rec) => {
+      const matchedRoom = activeRooms.find((r) => recordMatchesRoom(rec, r));
+      if (!matchedRoom) return rec;
+      const occ = roomOccurrences.get(matchedRoom.id) || 0;
+      roomOccurrences.set(matchedRoom.id, occ + 1);
+      const [dx, dy] = spreadOffsets[occ % spreadOffsets.length];
+      const cx = Math.round(matchedRoom.left + matchedRoom.width / 2);
+      const cy = Math.round(matchedRoom.top + matchedRoom.height / 2);
+      const nextX = Math.max(
+        matchedRoom.left + 8,
+        Math.min(matchedRoom.left + matchedRoom.width - 8, cx + dx)
+      );
+      const nextY = Math.max(
+        matchedRoom.top + 8,
+        Math.min(matchedRoom.top + matchedRoom.height - 8, cy + dy)
+      );
+      return { ...rec, x: nextX, y: nextY };
+    });
+
+    const basePoints = buildHeatPointsFromRecords(alignedRecords, {
       metricMode: filters.metricMode,
       floorHeight,
       floorWidth,
@@ -985,9 +1125,15 @@ export function HeatMapDashboard({
   };
 
   const handleSaveRoomEdits = (updatedRoom) => {
-    const nextRooms = activeRooms.map((item) =>
-      item.id === updatedRoom.id ? updatedRoom : item
-    );
+    const nextRooms = activeRooms.map((item) => {
+      if (item.id !== updatedRoom.id) return item;
+      const prevAliases = Array.isArray(item.aliases) ? item.aliases : [];
+      const nextAliases =
+        item.name && item.name !== updatedRoom.name && !prevAliases.includes(item.name)
+          ? [...prevAliases, item.name]
+          : prevAliases;
+      return { ...updatedRoom, aliases: nextAliases };
+    });
     persistFloorZones(nextRooms, `Saved edits for "${updatedRoom.name}".`);
   };
 

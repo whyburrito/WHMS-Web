@@ -1,4 +1,4 @@
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, serverTimestamp, writeBatch } from 'firebase/firestore';
 
 export const BUILT_IN_FLOORS = [
   {
@@ -98,6 +98,21 @@ export const BUILT_IN_FLOORS = [
     floor: '7th Floor',
     name: 'CIIT Interweave - 7th Floor',
     label: 'CIIT Interweave - 7th Floor',
+    building: 'Interweave',
+    fileUrl: '/floor-plan-shell.svg',
+    floorPlanUrl: '/floor-plan-shell.svg',
+    imageUrl: '/floor-plan-shell.svg',
+    width: 1000,
+    height: 800,
+    isBuiltIn: true,
+  },
+  {
+    id: 'campus-building-fl8',
+    floorPlanId: 'campus-building-fl8',
+    floorLabel: '8th Floor/Bleachers',
+    floor: '8th Floor/Bleachers',
+    name: 'CIIT Interweave - 8th Floor/Bleachers',
+    label: 'CIIT Interweave - 8th Floor/Bleachers',
     building: 'Interweave',
     fileUrl: '/floor-plan-shell.svg',
     floorPlanUrl: '/floor-plan-shell.svg',
@@ -256,25 +271,14 @@ export const CAMPUS_ROOMS_BY_FLOOR = {
   ],
   'campus-building-fl5': [
     createRoom({
-      id: 'fl5-room-501',
-      name: 'Room 501',
-      subtitle: 'Computer Laboratory (Bottom-Right Wing)',
-      floor: '5th Floor',
-      floorPlanId: 'campus-building-fl5',
-      left: 535,
-      top: 610,
-      width: 285,
-      height: 160,
-    }),
-    createRoom({
-      id: 'fl5-room-502',
-      name: 'Room 502',
-      subtitle: 'Lecture Hall (Bottom-Left Wing)',
+      id: 'fl5-room-501-502',
+      name: 'Room 501, 502',
+      subtitle: 'Bottom Labs 501 & 502 (shared AP)',
       floor: '5th Floor',
       floorPlanId: 'campus-building-fl5',
       left: 180,
       top: 610,
-      width: 290,
+      width: 640,
       height: 160,
     }),
     createRoom({
@@ -284,9 +288,9 @@ export const CAMPUS_ROOMS_BY_FLOOR = {
       floor: '5th Floor',
       floorPlanId: 'campus-building-fl5',
       left: 180,
-      top: 450,
+      top: 410,
       width: 290,
-      height: 160,
+      height: 200,
     }),
     createRoom({
       id: 'fl5-room-504',
@@ -295,93 +299,38 @@ export const CAMPUS_ROOMS_BY_FLOOR = {
       floor: '5th Floor',
       floorPlanId: 'campus-building-fl5',
       left: 180,
-      top: 295,
+      top: 275,
       width: 290,
-      height: 155,
+      height: 135,
     }),
     createRoom({
-      id: 'fl5-room-505',
-      name: 'Room 505',
-      subtitle: 'Lecture Room (Top-Left Wing)',
+      id: 'fl5-room-505-506-507',
+      name: 'Room 505, 506, 507',
+      subtitle: 'Upper Rooms 505-507 (shared AP)',
       floor: '5th Floor',
       floorPlanId: 'campus-building-fl5',
       left: 180,
       top: 140,
-      width: 290,
-      height: 155,
-    }),
-    createRoom({
-      id: 'fl5-room-505-507-hall',
-      name: 'Room 505, 507 - Hallway',
-      subtitle: '5th Floor Upper Main Corridor',
-      floor: '5th Floor',
-      floorPlanId: 'campus-building-fl5',
-      left: 470,
-      top: 140,
-      width: 65,
+      width: 640,
       height: 270,
-    }),
-    createRoom({
-      id: 'fl5-room-506',
-      name: 'Room 506',
-      subtitle: 'Upper Meeting / Lecture Room (Top-Right)',
-      floor: '5th Floor',
-      floorPlanId: 'campus-building-fl5',
-      left: 535,
-      top: 140,
-      width: 285,
-      height: 135,
-    }),
-    createRoom({
-      id: 'fl5-room-507',
-      name: 'Room 507',
-      subtitle: 'Lower Meeting / Lecture Room (Top-Right)',
-      floor: '5th Floor',
-      floorPlanId: 'campus-building-fl5',
-      left: 535,
-      top: 275,
-      width: 285,
-      height: 135,
     }),
   ],
   'campus-building-fl6': [
     createRoom({
-      id: 'fl6-601-inside',
-      name: 'Room 601 - Inside',
-      subtitle: 'Software Engineering Lab 601 (Bottom-Right)',
-      floor: '6th Floor',
-      floorPlanId: 'campus-building-fl6',
-      left: 535,
-      top: 610,
-      width: 285,
-      height: 160,
-    }),
-    createRoom({
-      id: 'fl6-601-602-hall',
-      name: 'Room 601, 602 - Hallway',
-      subtitle: 'Bottom Entry Corridor Between 601 & 602',
-      floor: '6th Floor',
-      floorPlanId: 'campus-building-fl6',
-      left: 470,
-      top: 610,
-      width: 65,
-      height: 160,
-    }),
-    createRoom({
-      id: 'fl6-602-inside',
-      name: 'Room 602 - Inside',
-      subtitle: 'Multimedia & Design Lab 602 (Bottom-Left)',
+      id: 'fl6-601-602',
+      name: 'Room 601, 602',
+      subtitle: 'Bottom Labs 601 & 602 (shared AP)',
       floor: '6th Floor',
       floorPlanId: 'campus-building-fl6',
       left: 180,
       top: 610,
-      width: 290,
+      width: 640,
       height: 160,
     }),
     createRoom({
       id: 'fl6-603',
       name: 'Room 603',
-      subtitle: 'Computer Laboratory 603 (Lower-Middle Left)',
+      subtitle: 'Computer Laboratory 603 & Lobby Corridor',
       floor: '6th Floor',
       floorPlanId: 'campus-building-fl6',
       left: 180,
@@ -390,37 +339,15 @@ export const CAMPUS_ROOMS_BY_FLOOR = {
       height: 160,
     }),
     createRoom({
-      id: 'fl6-603-hall',
-      name: 'Room 603 - Hallway (just outside the room)',
-      subtitle: 'Lobby Corridor Outside Lab 603',
-      floor: '6th Floor',
-      floorPlanId: 'campus-building-fl6',
-      left: 470,
-      top: 450,
-      width: 175,
-      height: 160,
-    }),
-    createRoom({
-      id: 'fl6-604-605-606',
-      name: 'Room 604, 605, 606',
-      subtitle: 'Upper West & Upper-Right Labs 604–606',
+      id: 'fl6-604-605-606-607',
+      name: 'Room 604, 605, 606, 607',
+      subtitle: 'Upper West & Upper-Right Labs 604–607',
       floor: '6th Floor',
       floorPlanId: 'campus-building-fl6',
       left: 180,
       top: 140,
       width: 640,
       height: 270,
-    }),
-    createRoom({
-      id: 'fl6-607',
-      name: 'Room 607',
-      subtitle: 'Lower Meeting / Wing Room 607 (Top-Right)',
-      floor: '6th Floor',
-      floorPlanId: 'campus-building-fl6',
-      left: 535,
-      top: 275,
-      width: 285,
-      height: 135,
     }),
   ],
   'campus-building-fl7': [
@@ -430,10 +357,10 @@ export const CAMPUS_ROOMS_BY_FLOOR = {
       subtitle: 'Gymnasium East Court',
       floor: '7th Floor',
       floorPlanId: 'campus-building-fl7',
-      left: 535,
-      top: 140,
-      width: 285,
-      height: 310,
+      left: 180,
+      top: 30,
+      width: 480,
+      height: 444,
     }),
     createRoom({
       id: 'fl7-facilities',
@@ -442,31 +369,33 @@ export const CAMPUS_ROOMS_BY_FLOOR = {
       floor: '7th Floor',
       floorPlanId: 'campus-building-fl7',
       left: 180,
-      top: 140,
-      width: 290,
-      height: 310,
-    }),
-    createRoom({
-      id: 'fl7-bleachers',
-      name: 'Bleachers - Right Side',
-      subtitle: 'East Spectator Seating Zone',
-      floor: '7th Floor',
-      floorPlanId: 'campus-building-fl7',
-      left: 535,
-      top: 450,
-      width: 285,
-      height: 320,
+      top: 474,
+      width: 640,
+      height: 296,
     }),
     createRoom({
       id: 'fl7-bathroom-side',
       name: '7th Floor - Bathroom Side',
-      subtitle: 'West Restroom & Utility Side',
+      subtitle: 'East Shower & Restroom Wing',
       floor: '7th Floor',
       floorPlanId: 'campus-building-fl7',
-      left: 180,
-      top: 450,
-      width: 290,
-      height: 320,
+      left: 660,
+      top: 30,
+      width: 160,
+      height: 400,
+    }),
+  ],
+  'campus-building-fl8': [
+    createRoom({
+      id: 'fl8-bleachers',
+      name: 'Bleachers - Right Side',
+      subtitle: '8th Floor East Spectator Seating Zone',
+      floor: '8th Floor/Bleachers',
+      floorPlanId: 'campus-building-fl8',
+      left: 688,
+      top: 112,
+      width: 132,
+      height: 332,
     }),
   ],
 };
@@ -576,64 +505,64 @@ const RAW_ACCESS_POINTS = [
   },
   {
     bssid: 'b2:29:48:f9:9f:21',
-    label: 'AP-5F-01 Room 505, 507 Hallway (5G)',
+    label: 'AP-5F-01 Room 501, 502 (5G)',
     floor: '5th Floor',
     floorPlanId: 'campus-building-fl5',
-    room: 'Room 505, 507 - Hallway',
+    room: 'Room 501, 502',
     frequency: 5180,
-    peakRssi: -59,
+    peakRssi: -48,
   },
   {
     bssid: 'de:d6:df:0c:2c:e0',
-    label: 'AP-5F-02 Room 505, 507 Hallway (2.4G)',
+    label: 'AP-5F-02 Room 505, 506, 507 (2.4G)',
     floor: '5th Floor',
     floorPlanId: 'campus-building-fl5',
-    room: 'Room 505, 507 - Hallway',
+    room: 'Room 505, 506, 507',
     frequency: 2437,
     peakRssi: -64,
   },
   {
     bssid: 'b2:29:48:f9:9d:a1',
-    label: 'AP-5F-03 5th/6th Floor North Wing (5G)',
+    label: 'AP-5F-03 Room 501, 502 Central (5G)',
     floor: '5th Floor',
     floorPlanId: 'campus-building-fl5',
-    room: 'Room 505, 507 - Hallway',
+    room: 'Room 501, 502',
     frequency: 5180,
-    peakRssi: -70,
+    peakRssi: -67,
   },
   {
     bssid: 'de:d6:df:0c:2b:c1',
-    label: 'AP-5F-04 Room 505, 507 South Wing (5G)',
+    label: 'AP-5F-04 Room 505, 506, 507 South Wing (5G)',
     floor: '5th Floor',
     floorPlanId: 'campus-building-fl5',
-    room: 'Room 505, 507 - Hallway',
+    room: 'Room 505, 506, 507',
     frequency: 5180,
     peakRssi: -71,
   },
   {
     bssid: 'de:d6:df:09:be:31',
-    label: 'AP-6F-01 Room 601, 602 Hallway (5G)',
+    label: 'AP-6F-01 Room 601, 602 (5G)',
     floor: '6th Floor',
     floorPlanId: 'campus-building-fl6',
-    room: 'Room 601, 602 - Hallway',
+    room: 'Room 601, 602',
     frequency: 5180,
     peakRssi: -36,
   },
   {
     bssid: 'de:d6:df:09:be:41',
-    label: 'AP-6F-02 Room 604, 605, 606 Wing (5G)',
+    label: 'AP-6F-02 Room 604, 605, 606, 607 Wing (5G)',
     floor: '6th Floor',
     floorPlanId: 'campus-building-fl6',
-    room: 'Room 604, 605, 606',
+    room: 'Room 604, 605, 606, 607',
     frequency: 5180,
     peakRssi: -43,
   },
   {
     bssid: 'de:d6:df:04:ac:11',
-    label: 'AP-6F-03 Room 604, 605, 606 East (5G)',
+    label: 'AP-6F-03 Room 604, 605, 606, 607 East (5G)',
     floor: '6th Floor',
     floorPlanId: 'campus-building-fl6',
-    room: 'Room 604, 605, 606',
+    room: 'Room 604, 605, 606, 607',
     frequency: 5180,
     peakRssi: -58,
   },
@@ -735,40 +664,46 @@ const RAW_TELEMETRY_ROWS = [
   ['Room 402, 403 - Hallway', 'b2:29:48:f9:9f:41', 5180, -82, null, null, null],
 
   // 5th Floor
-  ['Room 505, 507 - Hallway', 'b2:29:48:f9:9f:21', 5180, -60, null, null, null],
-  ['Room 505, 507 - Hallway', 'de:d6:df:0c:2c:e0', 2437, -64, null, null, null],
-  ['Room 505, 507 - Hallway', 'de:d6:df:09:be:41', 5180, -69, null, null, null],
-  ['Room 505, 507 - Hallway', 'b2:29:48:f9:9d:a1', 5180, -70, null, null, null],
-  ['Room 505, 507 - Hallway', 'de:d6:df:0c:2b:c1', 5180, -71, null, null, null],
+  ['Room 501, 502', 'b2:29:48:f9:9f:21', 5180, -48, 1.7, 948, 390],
+  ['Room 501, 502', 'b2:29:48:f9:9d:a1', 5180, -67, 1.7, 948, 390],
+  ['Room 501, 502', 'de:d6:df:09:be:41', 5180, -77, 1.7, 948, 390],
+  ['Room 501, 502', 'de:d6:df:0c:2b:c1', 5180, -81, 1.7, 948, 390],
+  ['Room 505, 506, 507', 'b2:29:48:f9:9f:21', 5180, -60, null, null, null],
+  ['Room 505, 506, 507', 'de:d6:df:0c:2c:e0', 2437, -64, null, null, null],
+  ['Room 505, 506, 507', 'de:d6:df:09:be:41', 5180, -69, null, null, null],
+  ['Room 505, 506, 507', 'b2:29:48:f9:9d:a1', 5180, -70, null, null, null],
+  ['Room 505, 506, 507', 'de:d6:df:0c:2b:c1', 5180, -71, null, null, null],
 
   // 6th Floor
-  ['Room 601, 602 - Hallway', 'de:d6:df:09:be:31', 5180, -36, null, null, null],
-  ['Room 601 - Inside', 'de:d6:df:09:be:31', 5180, -51, null, null, null],
-  ['Room 601 - Inside', 'b2:29:48:f9:9f:21', 5180, -67, null, null, null],
-  ['Room 601 - Inside', 'de:d6:df:09:be:41', 5180, -70, null, null, null],
-  ['Room 601 - Inside', 'b2:29:48:f9:9d:a1', 5180, -76, null, null, null],
-  ['Room 601 - Inside', 'b2:29:48:f9:9d:e1', 5180, -83, null, null, null],
-  ['Room 602 - Inside', 'de:d6:df:09:be:31', 5180, -48, null, null, null],
-  ['Room 602 - Inside', 'b2:29:48:f9:9f:21', 5180, -59, null, null, null],
-  ['Room 602 - Inside', 'de:d6:df:09:be:41', 5180, -78, null, null, null],
-  ['Room 602 - Inside', 'de:d6:df:09:be:31', 5180, -56, null, null, null],
-  ['Room 602 - Inside', 'b2:29:48:f9:9f:21', 5180, -69, null, null, null],
-  ['Room 602 - Inside', 'de:d6:df:09:be:41', 5180, -81, null, null, null],
-  ['Room 603 - Hallway (just outside the room)', 'de:d6:df:09:be:31', 5180, -50, null, null, null],
-  ['Room 603 - Hallway (just outside the room)', 'de:d6:df:09:be:41', 5180, -62, null, null, null],
-  ['Room 603 - Hallway (just outside the room)', 'b2:29:48:f9:9f:21', 5180, -71, null, null, null],
-  ['Room 603 - Hallway (just outside the room)', 'b2:29:48:f9:9d:a1', 5180, -76, null, null, null],
-  ['Room 604, 605, 606', 'de:d6:df:09:be:41', 5180, -43, null, null, null],
-  ['Room 604, 605, 606', 'de:d6:df:04:ac:11', 5180, -58, null, null, null],
-  ['Room 604, 605, 606', 'de:d6:df:09:be:31', 5180, -61, null, null, null],
-  ['Room 604, 605, 606', 'b2:29:48:f9:9d:a1', 5180, -76, null, null, null],
+  ['Room 601, 602', 'de:d6:df:09:be:31', 5180, -36, null, null, null],
+  ['Room 601, 602', 'de:d6:df:09:be:31', 5180, -51, null, null, null],
+  ['Room 601, 602', 'b2:29:48:f9:9f:21', 5180, -67, null, null, null],
+  ['Room 601, 602', 'de:d6:df:09:be:41', 5180, -70, null, null, null],
+  ['Room 601, 602', 'b2:29:48:f9:9d:a1', 5180, -76, null, null, null],
+  ['Room 601, 602', 'b2:29:48:f9:9d:e1', 5180, -83, null, null, null],
+  ['Room 601, 602', 'de:d6:df:09:be:31', 5180, -48, null, null, null],
+  ['Room 601, 602', 'b2:29:48:f9:9f:21', 5180, -59, null, null, null],
+  ['Room 601, 602', 'de:d6:df:09:be:41', 5180, -78, null, null, null],
+  ['Room 601, 602', 'de:d6:df:09:be:31', 5180, -56, null, null, null],
+  ['Room 601, 602', 'b2:29:48:f9:9f:21', 5180, -69, null, null, null],
+  ['Room 601, 602', 'de:d6:df:09:be:41', 5180, -81, null, null, null],
+  ['Room 603', 'de:d6:df:09:be:31', 5180, -50, null, null, null],
+  ['Room 603', 'de:d6:df:09:be:41', 5180, -62, null, null, null],
+  ['Room 603', 'b2:29:48:f9:9f:21', 5180, -71, null, null, null],
+  ['Room 603', 'b2:29:48:f9:9d:a1', 5180, -76, null, null, null],
+  ['Room 604, 605, 606, 607', 'de:d6:df:09:be:41', 5180, -43, null, null, null],
+  ['Room 604, 605, 606, 607', 'de:d6:df:04:ac:11', 5180, -58, null, null, null],
+  ['Room 604, 605, 606, 607', 'de:d6:df:09:be:31', 5180, -61, null, null, null],
+  ['Room 604, 605, 606, 607', 'b2:29:48:f9:9d:a1', 5180, -76, null, null, null],
 
   // 7th Floor
   ['7th Floor - Right Side', 'b2:29:48:f9:9d:e1', 5180, -56, 4.5, 519, 390],
   ['7th Floor - Right Side', 'de:d6:df:09:be:41', 5180, -82, 4.5, 519, 390],
   ['7th Floor - Facilities Department (left side)', 'b2:29:48:f9:9d:e1', 5180, -58, null, null, null],
-  ['Bleachers - Right Side', 'b2:29:48:f9:9d:e1', 5180, -60, null, null, null],
   ['7th Floor - Bathroom Side', 'b2:29:48:f9:9d:e1', 5180, -64, 1.3, 1350, 292],
+
+  // 8th Floor / Bleachers
+  ['Bleachers - Right Side', 'b2:29:48:f9:9d:e1', 5180, -60, null, null, null],
 ];
 
 const roomOccurrenceCounts = new Map();
@@ -812,24 +747,122 @@ export const SCOUTED_STUDENT_TELEMETRY = RAW_TELEMETRY_ROWS.map((row, index) => 
   };
 });
 
+const LEGACY_ZONE_NAMES = new Set([
+  'Room 501',
+  'Room 502',
+  'Room 505',
+  'Room 506',
+  'Room 507',
+  'Room 501, 502 - Hallway',
+  'Room 505, 507 - Hallway',
+  'Room 601 - Inside',
+  'Room 601, 602 - Hallway',
+  'Room 602 - Inside',
+  'Room 603 - Hallway (just outside the room)',
+  'Room 604, 605, 606',
+  'Room 607',
+]);
+
 /**
  * Batch-writes the complete scouted Student_CIIT campus dataset (18 Access Points and
- * 77 room-by-room telemetry measurements across 7 floors / 21 locations) into Cloud Firestore.
- * Uses deterministic IDs with merge semantics so repeated clicks stay idempotent.
+ * room-by-room telemetry measurements across 7 floors) into Cloud Firestore.
+ * Preserves any user-edited customZones in Firestore unless a floor still holds legacy
+ * unmerged 5th/6th floor zone names.
  */
 export async function seedScoutedCampusDataToFirestore(db) {
   if (!db) {
     throw new Error('Firestore database instance is not initialized.');
   }
 
+  // Read existing floorPlans so we never overwrite custom zone edits made by the admin
+  const existingZonesByFloor = new Map();
+  try {
+    const snap = await getDocs(collection(db, 'floorPlans'));
+    snap.forEach((docSnap) => {
+      const data = docSnap.data();
+      const fpId = data?.floorPlanId || docSnap.id;
+      if (Array.isArray(data?.customZones) && data.customZones.length > 0) {
+        existingZonesByFloor.set(fpId, data.customZones);
+      }
+    });
+  } catch {
+    // Offline fallback
+  }
+
   const batch = writeBatch(db);
+  const activeRoomByName = new Map(ROOM_BY_NAME);
+
+  for (const floor of BUILT_IN_FLOORS) {
+    const fpId = floor.floorPlanId;
+    const defaultZones = CAMPUS_ROOMS_BY_FLOOR[fpId] || [];
+    let savedZones = existingZonesByFloor.get(fpId);
+
+    // Strip Bleachers from 7th Floor saved customZones while keeping the admin's other 3 edited 7th-floor zones
+    if (fpId === 'campus-building-fl7' && Array.isArray(savedZones)) {
+      const filtered7th = savedZones.filter(
+        (z) => !/bleachers/i.test(String(z?.name || ''))
+      );
+      if (filtered7th.length !== savedZones.length) {
+        savedZones = filtered7th.length > 0 ? filtered7th : null;
+        if (savedZones) {
+          batch.set(
+            doc(db, 'floorPlans', fpId),
+            { customZones: savedZones, updatedAt: new Date().toISOString() },
+            { merge: true }
+          );
+          if (typeof window !== 'undefined') {
+            try {
+              window.localStorage.setItem(`whms_floor_zones_${fpId}`, JSON.stringify(savedZones));
+            } catch {
+              // Ignore storage errors
+            }
+          }
+        }
+      }
+    }
+
+    const hasLegacyZone =
+      Array.isArray(savedZones) &&
+      savedZones.some((z) => LEGACY_ZONE_NAMES.has(String(z?.name || '').trim()));
+
+    if (!savedZones || hasLegacyZone) {
+      const fpRef = doc(db, 'floorPlans', fpId);
+      batch.set(
+        fpRef,
+        {
+          floorPlanId: fpId,
+          building: 'Interweave',
+          floor: floor.floorLabel,
+          customZones: defaultZones,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(`whms_floor_zones_${fpId}`, JSON.stringify(defaultZones));
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      defaultZones.forEach((r) => activeRoomByName.set(r.name, r));
+    } else {
+      // Preserve the admin's custom zone edits and use their live coordinates for seeding
+      savedZones.forEach((r) => {
+        if (r?.name) activeRoomByName.set(r.name, r);
+      });
+    }
+  }
 
   for (const ap of SCOUTED_STUDENT_ACCESS_POINTS) {
+    const liveRoom = activeRoomByName.get(ap.room);
     const apRef = doc(db, 'access_points', ap.bssid);
     batch.set(
       apRef,
       {
         ...ap,
+        x: liveRoom?.centerX ?? ap.x,
+        y: liveRoom?.centerY ?? ap.y,
         updatedAt: new Date().toISOString(),
         seededAt: serverTimestamp(),
       },
@@ -837,12 +870,33 @@ export async function seedScoutedCampusDataToFirestore(db) {
     );
   }
 
+  const seededOccurrenceCounts = new Map();
   for (const rec of SCOUTED_STUDENT_TELEMETRY) {
+    const liveRoom = activeRoomByName.get(rec.room);
+    const occurrence = seededOccurrenceCounts.get(rec.room) || 0;
+    seededOccurrenceCounts.set(rec.room, occurrence + 1);
+    const [dx, dy] = POINT_OFFSETS[occurrence % POINT_OFFSETS.length];
+
+    const x = liveRoom
+      ? Math.max(
+          liveRoom.left + 8,
+          Math.min(liveRoom.left + liveRoom.width - 8, (liveRoom.centerX ?? rec.x) + dx)
+        )
+      : rec.x;
+    const y = liveRoom
+      ? Math.max(
+          liveRoom.top + 8,
+          Math.min(liveRoom.top + liveRoom.height - 8, (liveRoom.centerY ?? rec.y) + dy)
+        )
+      : rec.y;
+
     const telRef = doc(db, 'telemetry', rec.recordId);
     batch.set(
       telRef,
       {
         ...rec,
+        x,
+        y,
         createdAt: serverTimestamp(),
       },
       { merge: true }
