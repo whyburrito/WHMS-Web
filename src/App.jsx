@@ -1,6 +1,7 @@
 import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
 import { AuthProvider } from './context/AuthProvider';
 import { useAuth } from './context/useAuth';
+import { useTheme } from './hooks/useTheme';
 import { AdminLogin } from './components/AdminLogin';
 import { AdminOnlyGate } from './components/AuthGuards';
 import FloorPlanManager from './components/FloorPlanManager';
@@ -11,6 +12,7 @@ import './App.css';
 
 function DashboardView() {
   const { currentUser, isAdmin } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
 
   // Strictly block regular (non-admin) authenticated users from viewing the Web Dashboard
   const isBlockedRegularUser = Boolean(currentUser && !isAdmin);
@@ -26,13 +28,13 @@ function DashboardView() {
           flexWrap: 'wrap',
           gap: '12px',
           marginBottom: '20px',
-          borderBottom: '2px solid #e2e8f0',
+          borderBottom: '2px solid var(--border-color)',
           paddingBottom: '16px',
         }}
       >
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <h1 style={{ margin: 0, fontSize: '24px', color: '#0f172a' }}>
+            <h1 style={{ margin: 0, fontSize: '24px', color: 'var(--text-primary)' }}>
               WHMS - IT Administrator Web Console
             </h1>
             <span
@@ -40,33 +42,33 @@ function DashboardView() {
                 padding: '3px 8px',
                 fontSize: '11px',
                 fontWeight: '700',
-                backgroundColor: '#0f172a',
-                color: '#ffffff',
+                backgroundColor: 'var(--badge-dark-bg)',
+                color: 'var(--badge-dark-text)',
                 borderRadius: '4px',
               }}
             >
               ADMIN &amp; IT ONLY
             </span>
           </div>
-          <p style={{ margin: '4px 0 0 0', color: '#64748b', fontSize: '14px' }}>
+          <p style={{ margin: '4px 0 0 0', color: 'var(--text-muted)', fontSize: '14px' }}>
             Spatial Wi-Fi Signal (dBm), Internet Speed (Mbps) &amp; Campus Coverage Analytics Portal
           </p>
         </div>
 
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="ap-btn ap-btn--lg ap-btn--secondary"
+            title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          >
+            {isDark ? '☀ Light Mode' : '🌙 Dark Mode'}
+          </button>
+
           {isAdmin && (
             <Link
               to="/access-points"
-              style={{
-                padding: '8px 14px',
-                backgroundColor: '#f1f5f9',
-                color: '#334155',
-                border: '1px solid #cbd5e1',
-                borderRadius: '4px',
-                fontSize: '13px',
-                fontWeight: 600,
-                textDecoration: 'none',
-              }}
+              className="ap-btn ap-btn--lg ap-btn--secondary"
             >
               Access Point Management
             </Link>
@@ -84,10 +86,10 @@ function DashboardView() {
         <>
           <section>
             <div style={{ marginBottom: '12px' }}>
-              <h2 style={{ margin: 0, fontSize: '18px', color: '#1e293b' }}>
+              <h2 style={{ margin: 0, fontSize: '18px', color: 'var(--text-primary)' }}>
                 Live Floor Plan Heat Map &amp; Dual-Metric Room Inspector (dBm + Mbps)
               </h2>
-              <span style={{ fontSize: '13px', color: '#64748b' }}>
+              <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
                 Switch between campus floors, toggle between Signal Strength (RSSI dBm) and Internet Speed
                 (Download Mbps), or click any room to inspect its strongest BSSID and throughput.
               </span>

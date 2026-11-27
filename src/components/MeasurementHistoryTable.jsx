@@ -279,7 +279,7 @@ export function MeasurementHistoryTable({
           </p>
         </div>
 
-        <div style={{ fontSize: '13px', color: '#334155', fontWeight: '600' }}>
+        <div style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: '600' }}>
           Showing {filteredEntries.length} of {unifiedHistory.length} total records
         </div>
       </div>
@@ -400,9 +400,9 @@ export function MeasurementHistoryTable({
                 }}
                 style={{
                   borderRadius: '14px',
-                  border: searchQuery.toLowerCase() === roomPreset.toLowerCase() ? '1px solid #0284c7' : '1px solid #cbd5e1',
-                  backgroundColor: searchQuery.toLowerCase() === roomPreset.toLowerCase() ? '#e0f2fe' : '#ffffff',
-                  color: searchQuery.toLowerCase() === roomPreset.toLowerCase() ? '#0369a1' : '#334155',
+                  border: searchQuery.toLowerCase() === roomPreset.toLowerCase() ? '1px solid #0284c7' : '1px solid var(--border-strong)',
+                  backgroundColor: searchQuery.toLowerCase() === roomPreset.toLowerCase() ? 'var(--accent-soft-bg)' : 'var(--bg-surface)',
+                  color: searchQuery.toLowerCase() === roomPreset.toLowerCase() ? 'var(--accent-soft-text)' : 'var(--text-secondary)',
                 }}
               >
                 {roomPreset}
@@ -510,7 +510,7 @@ export function MeasurementHistoryTable({
 
         {/* Pagination Controls */}
         {filteredEntries.length > 0 && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginTop: '16px', paddingTop: '12px', borderTop: '1px solid #e2e8f0', fontSize: '13px', color: '#475569' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginTop: '16px', paddingTop: '12px', borderTop: '1px solid var(--border-color)', fontSize: '13px', color: 'var(--text-muted)' }}>
             <div>
               Page <strong>{safePage}</strong> of <strong>{totalPages}</strong> (
               {(safePage - 1) * pageSize + 1}–

@@ -72,11 +72,11 @@ export function HeatMapFilters({
         flexDirection: "column",
         gap: "10px",
         padding: "12px 14px",
-        backgroundColor: "#ffffff",
-        border: "1px solid #cbd5e1",
+        backgroundColor: "var(--bg-surface)",
+        border: "1px solid var(--border-strong)",
         borderRadius: "6px",
         fontSize: "13px",
-        color: "#1e293b",
+        color: "var(--text-primary)",
       }}
     >
       <div
@@ -101,7 +101,7 @@ export function HeatMapFilters({
           <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
             <label
               htmlFor="hm-metric-select"
-              style={{ fontSize: "11px", fontWeight: "700", color: "#64748b" }}
+              style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}
             >
               HEAT LAYER METRIC
             </label>
@@ -112,12 +112,11 @@ export function HeatMapFilters({
               style={{
                 padding: "6px 10px",
                 borderRadius: "4px",
-                border: "1px solid #cbd5e1",
-                backgroundColor: "#ffffff",
+                border: "1px solid var(--border-strong)",
+                backgroundColor: "var(--input-bg)",
                 fontSize: "13px",
                 fontWeight: "600",
-                color: "#0f172a",
-                colorScheme: "light",
+                color: "var(--input-text)",
               }}
             >
               <option value="rssi">Signal Strength (dBm)</option>
@@ -129,7 +128,7 @@ export function HeatMapFilters({
           <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
             <label
               htmlFor="hm-ssid-select"
-              style={{ fontSize: "11px", fontWeight: "700", color: "#64748b" }}
+              style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}
             >
               SSID NETWORK
             </label>
@@ -140,10 +139,9 @@ export function HeatMapFilters({
               style={{
                 padding: "6px 10px",
                 borderRadius: "4px",
-                border: "1px solid #cbd5e1",
-                backgroundColor: "#ffffff",
-                color: "#0f172a",
-                colorScheme: "light",
+                border: "1px solid var(--border-strong)",
+                backgroundColor: "var(--input-bg)",
+                color: "var(--input-text)",
                 fontSize: "13px",
                 minWidth: "150px",
               }}
@@ -161,7 +159,7 @@ export function HeatMapFilters({
           <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
             <label
               htmlFor="hm-bssid-select"
-              style={{ fontSize: "11px", fontWeight: "700", color: "#64748b" }}
+              style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}
             >
               ACCESS POINT (BSSID)
             </label>
@@ -172,10 +170,9 @@ export function HeatMapFilters({
               style={{
                 padding: "6px 10px",
                 borderRadius: "4px",
-                border: "1px solid #cbd5e1",
-                backgroundColor: "#ffffff",
-                color: "#0f172a",
-                colorScheme: "light",
+                border: "1px solid var(--border-strong)",
+                backgroundColor: "var(--input-bg)",
+                color: "var(--input-text)",
                 fontSize: "13px",
                 minWidth: "200px",
               }}
@@ -197,7 +194,7 @@ export function HeatMapFilters({
           <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
             <label
               htmlFor="hm-time-select"
-              style={{ fontSize: "11px", fontWeight: "700", color: "#64748b" }}
+              style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}
             >
               TIME WINDOW
             </label>
@@ -208,10 +205,9 @@ export function HeatMapFilters({
               style={{
                 padding: "6px 10px",
                 borderRadius: "4px",
-                border: "1px solid #cbd5e1",
-                backgroundColor: "#ffffff",
-                color: "#0f172a",
-                colorScheme: "light",
+                border: "1px solid var(--border-strong)",
+                backgroundColor: "var(--input-bg)",
+                color: "var(--input-text)",
                 fontSize: "13px",
               }}
             >
@@ -238,16 +234,16 @@ export function HeatMapFilters({
               gap: "8px",
               padding: "7px 12px",
               backgroundColor: filters.blendManualReports
-                ? "#eff6ff"
-                : "#f8fafc",
+                ? "var(--accent-soft-bg)"
+                : "var(--bg-inset)",
               border: filters.blendManualReports
-                ? "1px solid #3b82f6"
-                : "1px solid #cbd5e1",
+                ? "1px solid var(--accent-soft-border)"
+                : "1px solid var(--border-strong)",
               borderRadius: "6px",
               cursor: "pointer",
               fontWeight: "600",
               fontSize: "12px",
-              color: filters.blendManualReports ? "#1d4ed8" : "#334155",
+              color: filters.blendManualReports ? "var(--accent-soft-text)" : "var(--text-secondary)",
               userSelect: "none",
             }}
           >

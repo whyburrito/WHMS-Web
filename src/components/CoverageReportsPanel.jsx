@@ -358,8 +358,8 @@ export function CoverageReportsPanel({
       style={{
         marginTop: '28px',
         padding: '20px',
-        backgroundColor: '#ffffff',
-        border: '1px solid #cbd5e1',
+        backgroundColor: 'var(--bg-surface)',
+        border: '1px solid var(--border-strong)',
         borderRadius: '8px',
       }}
     >
@@ -371,16 +371,16 @@ export function CoverageReportsPanel({
           alignItems: 'flex-start',
           flexWrap: 'wrap',
           gap: '12px',
-          borderBottom: '1px solid #e2e8f0',
+          borderBottom: '1px solid var(--border-color)',
           paddingBottom: '16px',
           marginBottom: '16px',
         }}
       >
         <div>
-          <h2 style={{ margin: 0, fontSize: '20px', color: '#0f172a' }}>
+          <h2 style={{ margin: 0, fontSize: '20px', color: 'var(--text-primary)' }}>
             Wi-Fi Coverage Reports &amp; Health Analytics
           </h2>
-          <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#64748b' }}>
+          <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
             Per-floor and per-room signal strength, throughput, latency, and community issue
             summaries
           </p>
@@ -466,8 +466,8 @@ export function CoverageReportsPanel({
           gap: '14px',
           alignItems: 'flex-end',
           padding: '12px 14px',
-          backgroundColor: '#f8fafc',
-          border: '1px solid #e2e8f0',
+          backgroundColor: 'var(--bg-inset)',
+          border: '1px solid var(--border-color)',
           borderRadius: '6px',
           marginBottom: '18px',
         }}
@@ -475,7 +475,7 @@ export function CoverageReportsPanel({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <label
             htmlFor="report-floor-filter"
-            style={{ fontSize: '12px', fontWeight: '600', color: '#334155' }}
+            style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)' }}
           >
             Campus Floor
           </label>
@@ -489,10 +489,10 @@ export function CoverageReportsPanel({
             style={{
               padding: '6px 10px',
               borderRadius: '4px',
-              border: '1px solid #cbd5e1',
+              border: '1px solid var(--border-strong)',
               fontSize: '13px',
-              backgroundColor: '#ffffff',
-              color: '#0f172a',
+              backgroundColor: 'var(--input-bg)',
+              color: 'var(--input-text)',
             }}
           >
             <option value="all">All Campus Floors</option>
@@ -507,7 +507,7 @@ export function CoverageReportsPanel({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <label
             htmlFor="report-start-date"
-            style={{ fontSize: '12px', fontWeight: '600', color: '#334155' }}
+            style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)' }}
           >
             From Date
           </label>
@@ -522,10 +522,10 @@ export function CoverageReportsPanel({
             style={{
               padding: '5px 10px',
               borderRadius: '4px',
-              border: '1px solid #cbd5e1',
+              border: '1px solid var(--border-strong)',
               fontSize: '13px',
-              backgroundColor: '#ffffff',
-              color: '#0f172a',
+              backgroundColor: 'var(--input-bg)',
+              color: 'var(--input-text)',
             }}
           />
         </div>
@@ -533,7 +533,7 @@ export function CoverageReportsPanel({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <label
             htmlFor="report-end-date"
-            style={{ fontSize: '12px', fontWeight: '600', color: '#334155' }}
+            style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)' }}
           >
             To Date
           </label>
@@ -548,10 +548,10 @@ export function CoverageReportsPanel({
             style={{
               padding: '5px 10px',
               borderRadius: '4px',
-              border: '1px solid #cbd5e1',
+              border: '1px solid var(--border-strong)',
               fontSize: '13px',
-              backgroundColor: '#ffffff',
-              color: '#0f172a',
+              backgroundColor: 'var(--input-bg)',
+              color: 'var(--input-text)',
             }}
           />
         </div>
@@ -562,9 +562,9 @@ export function CoverageReportsPanel({
             onClick={handleResetFilters}
             style={{
               padding: '6px 12px',
-              backgroundColor: '#e2e8f0',
-              color: '#334155',
-              border: 'none',
+              backgroundColor: 'var(--bg-subtle)',
+              color: 'var(--text-secondary)',
+              border: '1px solid var(--border-strong)',
               borderRadius: '4px',
               fontSize: '12px',
               fontWeight: '600',
@@ -588,15 +588,15 @@ export function CoverageReportsPanel({
         <div
           style={{
             padding: '12px',
-            backgroundColor: '#f8fafc',
-            border: '1px solid #e2e8f0',
+            backgroundColor: 'var(--bg-inset)',
+            border: '1px solid var(--border-color)',
             borderRadius: '6px',
           }}
         >
-          <div style={{ fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
+          <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '600' }}>
             TOTAL SCAN SAMPLES
           </div>
-          <div style={{ fontSize: '20px', fontWeight: '700', color: '#0f172a', marginTop: '4px' }}>
+          <div style={{ fontSize: '20px', fontWeight: '700', color: 'var(--text-primary)', marginTop: '4px' }}>
             {isLoading ? '...' : floorMetrics.totalScans}
           </div>
         </div>
@@ -604,15 +604,15 @@ export function CoverageReportsPanel({
         <div
           style={{
             padding: '12px',
-            backgroundColor: '#f8fafc',
-            border: '1px solid #e2e8f0',
+            backgroundColor: 'var(--bg-inset)',
+            border: '1px solid var(--border-color)',
             borderRadius: '6px',
           }}
         >
-          <div style={{ fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
+          <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '600' }}>
             UNIQUE BSSIDs DETECTED
           </div>
-          <div style={{ fontSize: '20px', fontWeight: '700', color: '#0f172a', marginTop: '4px' }}>
+          <div style={{ fontSize: '20px', fontWeight: '700', color: 'var(--text-primary)', marginTop: '4px' }}>
             {isLoading ? '...' : floorMetrics.uniqueBssids}
           </div>
         </div>
@@ -620,15 +620,15 @@ export function CoverageReportsPanel({
         <div
           style={{
             padding: '12px',
-            backgroundColor: '#f8fafc',
-            border: '1px solid #e2e8f0',
+            backgroundColor: 'var(--bg-inset)',
+            border: '1px solid var(--border-color)',
             borderRadius: '6px',
           }}
         >
-          <div style={{ fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
+          <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '600' }}>
             AVG SIGNAL (RSSI)
           </div>
-          <div style={{ fontSize: '20px', fontWeight: '700', color: '#0f172a', marginTop: '4px' }}>
+          <div style={{ fontSize: '20px', fontWeight: '700', color: 'var(--text-primary)', marginTop: '4px' }}>
             {floorMetrics.overallAvgRssi !== null ? `${floorMetrics.overallAvgRssi} dBm` : 'N/A'}
           </div>
         </div>
@@ -636,19 +636,19 @@ export function CoverageReportsPanel({
         <div
           style={{
             padding: '12px',
-            backgroundColor: '#f8fafc',
-            border: '1px solid #e2e8f0',
+            backgroundColor: 'var(--bg-inset)',
+            border: '1px solid var(--border-color)',
             borderRadius: '6px',
           }}
         >
-          <div style={{ fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
+          <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '600' }}>
             AVG DOWNLOAD / PING
           </div>
-          <div style={{ fontSize: '18px', fontWeight: '700', color: '#0f172a', marginTop: '4px' }}>
+          <div style={{ fontSize: '18px', fontWeight: '700', color: 'var(--text-primary)', marginTop: '4px' }}>
             {floorMetrics.overallAvgDownload !== null
               ? `${floorMetrics.overallAvgDownload} Mbps`
               : 'N/A'}{' '}
-            <span style={{ fontSize: '13px', fontWeight: '500', color: '#64748b' }}>
+            <span style={{ fontSize: '13px', fontWeight: '500', color: 'var(--text-muted)' }}>
               / {floorMetrics.overallAvgPing !== null ? `${floorMetrics.overallAvgPing} ms` : 'N/A'}
             </span>
           </div>
@@ -657,15 +657,15 @@ export function CoverageReportsPanel({
         <div
           style={{
             padding: '12px',
-            backgroundColor: '#f8fafc',
-            border: '1px solid #e2e8f0',
+            backgroundColor: 'var(--bg-inset)',
+            border: '1px solid var(--border-color)',
             borderRadius: '6px',
           }}
         >
-          <div style={{ fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
+          <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '600' }}>
             COMMUNITY REPORTS
           </div>
-          <div style={{ fontSize: '20px', fontWeight: '700', color: '#0f172a', marginTop: '4px' }}>
+          <div style={{ fontSize: '20px', fontWeight: '700', color: 'var(--text-primary)', marginTop: '4px' }}>
             {isLoading ? '...' : floorMetrics.totalCommunityReports}
           </div>
         </div>
@@ -679,11 +679,11 @@ export function CoverageReportsPanel({
           gap: '12px',
           alignItems: 'center',
           padding: '10px 14px',
-          backgroundColor: '#f1f5f9',
+          backgroundColor: 'var(--bg-subtle)',
           borderRadius: '6px',
           marginBottom: '18px',
           fontSize: '13px',
-          color: '#1e293b',
+          color: 'var(--text-primary)',
         }}
       >
         <strong>Room Coverage Breakdown ({floorMetrics.totalRooms} Rooms):</strong>

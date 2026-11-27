@@ -4,6 +4,7 @@ import { collection, onSnapshot } from 'firebase/firestore';
 import { AdminOnlyGate } from './AuthGuards';
 import useAccessPoints from '../hooks/useAccessPoints';
 import useTelemetryData from '../hooks/useTelemetryData';
+import { useTheme } from '../hooks/useTheme';
 import { db } from '../firebaseConfig';
 import {
   ALL_CAMPUS_ROOMS,
@@ -250,6 +251,7 @@ function AccessPointForm({ editing, setEditing, floors, findFloor, findRoom, onS
 }
 
 export function AccessPointManager() {
+  const { isDark, toggleTheme } = useTheme();
   const { accessPoints, loading, error, addAccessPoint, updateAccessPoint, deleteAccessPoint } =
     useAccessPoints();
   const { telemetryRecords, loading: telemetryLoading } = useTelemetryData({
@@ -442,9 +444,19 @@ export function AccessPointManager() {
               Register routers manually or from field surveys, assign them to campus floors and rooms, and monitor operational status.
             </p>
           </div>
-          <Link to="/dashboard" className="ap-btn ap-btn--lg ap-btn--secondary">
-            ← Back to dashboard
-          </Link>
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="ap-btn ap-btn--lg ap-btn--secondary"
+              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            >
+              {isDark ? '☀ Light Mode' : '🌙 Dark Mode'}
+            </button>
+            <Link to="/dashboard" className="ap-btn ap-btn--lg ap-btn--secondary">
+              ← Back to dashboard
+            </Link>
+          </div>
         </header>
 
         <div className="ap-toolbar">
