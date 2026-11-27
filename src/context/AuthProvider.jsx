@@ -10,7 +10,7 @@ import { auth, db } from '../firebaseConfig';
 import { AuthContext } from './AuthContext';
 
 /**
- * Authentication Provider for WHMS-Web (PB01 & PB02)
+ * Authentication Provider for WHMS-Web
  * Handles Firebase Authentication state, user registration, credential login,
  * automatic Firestore user profile provisioning, and RBAC validation.
  */

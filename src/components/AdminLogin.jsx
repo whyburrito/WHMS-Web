@@ -2,13 +2,12 @@ import { useState } from 'react';
 import { useAuth } from '../context/useAuth';
 
 /**
- * WHMS Authentication & RBAC Session Bar (PB01 & PB02)
- * Allows both Standard Users and Administrators to Sign In or Register,
- * and displays the verified RBAC role badge (ADMINISTRATOR vs STANDARD USER).
+ * WHMS Administrator Authentication Card
+ * The Web Dashboard is strictly restricted to IT Administrators and System Managers.
+ * Regular campus users use the WHMS Mobile Android application to submit scans and reports.
  */
 export function AdminLogin() {
-  const { currentUser, isAdmin, userRole, login, register, logout, error } = useAuth();
-  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  const { currentUser, isAdmin, login, logout, error } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -19,11 +18,7 @@ export function AdminLogin() {
     setLocalError(null);
     setSubmitting(true);
     try {
-      if (mode === 'register') {
-        await register(email, password);
-      } else {
-        await login(email, password);
-      }
+      await login(email, password);
       setPassword('');
     } catch (err) {
       setLocalError(err.message);
@@ -51,8 +46,8 @@ export function AdminLogin() {
           flexWrap: 'wrap',
           gap: '10px',
           padding: '12px 16px',
-          backgroundColor: '#f8fafc',
-          border: '1px solid #e2e8f0',
+          backgroundColor: isAdmin ? '#f8fafc' : '#fef2f2',
+          border: isAdmin ? '1px solid #e2e8f0' : '1px solid #fecaca',
           borderRadius: '6px',
           marginBottom: '16px',
         }}
@@ -68,17 +63,17 @@ export function AdminLogin() {
               fontSize: '12px',
               fontWeight: '700',
               letterSpacing: '0.02em',
-              backgroundColor: isAdmin ? '#dcfce7' : '#dbeafe',
-              color: isAdmin ? '#15803d' : '#1d4ed8',
-              border: isAdmin ? '1px solid #86efac' : '1px solid #bfdbfe',
+              backgroundColor: isAdmin ? '#dcfce7' : '#fee2e2',
+              color: isAdmin ? '#15803d' : '#b91c1c',
+              border: isAdmin ? '1px solid #86efac' : '1px solid #fca5a5',
             }}
           >
-            {isAdmin ? 'ADMINISTRATOR' : `STANDARD USER (${(userRole || 'user').toUpperCase()})`}
+            {isAdmin ? 'IT ADMINISTRATOR' : 'UNAUTHORIZED ROLE (REGULAR USER)'}
           </span>
-          <span style={{ fontSize: '12px', color: '#64748b' }}>
+          <span style={{ fontSize: '12px', color: isAdmin ? '#64748b' : '#991b1b' }}>
             {isAdmin
-              ? 'Full access to Floor Plan & Access Point Management enabled.'
-              : 'Read-only access to administrative management; full access to Heat Map Viewer.'}
+              ? 'Full IT Admin access to Heat Map Analytics, Floor Plans & Access Point Management.'
+              : `This web portal is strictly for IT Administrators. Regular users must use the WHMS Mobile App. (UID: ${currentUser.uid})`}
           </span>
         </div>
         <button
@@ -111,108 +106,63 @@ export function AdminLogin() {
         marginBottom: '16px',
       }}
     >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '8px',
-          marginBottom: '12px',
-        }}
-      >
-        <div>
-          <h3 style={{ margin: 0, fontSize: '16px', color: '#0f172a' }}>
-            {mode === 'register' ? 'Create WHMS Account' : 'WHMS Account Sign In'}
-          </h3>
-          <span style={{ fontSize: '12px', color: '#64748b' }}>
-            {mode === 'register'
-              ? 'Register as a campus user (role defaults to STANDARD USER in Firestore users/{uid})'
-              : 'Sign in as a Standard User or verified Administrator'}
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', gap: '6px' }}>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('login');
-              setLocalError(null);
-            }}
-            style={{
-              padding: '5px 12px',
-              fontSize: '12px',
-              fontWeight: '600',
-              borderRadius: '4px',
-              border: '1px solid #cbd5e1',
-              backgroundColor: mode === 'login' ? '#0f172a' : '#f8fafc',
-              color: mode === 'login' ? '#ffffff' : '#334155',
-              cursor: 'pointer',
-            }}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('register');
-              setLocalError(null);
-            }}
-            style={{
-              padding: '5px 12px',
-              fontSize: '12px',
-              fontWeight: '600',
-              borderRadius: '4px',
-              border: '1px solid #cbd5e1',
-              backgroundColor: mode === 'register' ? '#0f172a' : '#f8fafc',
-              color: mode === 'register' ? '#ffffff' : '#334155',
-              cursor: 'pointer',
-            }}
-          >
-            Register
-          </button>
-        </div>
+      <div style={{ marginBottom: '12px' }}>
+        <h3 style={{ margin: 0, fontSize: '16px', color: '#0f172a' }}>
+          IT Administrator &amp; Network Manager Sign In
+        </h3>
+        <span style={{ fontSize: '12px', color: '#64748b' }}>
+          Restricted Portal — Only verified IT Administrator accounts are authorized to access the WHMS Web Console.
+        </span>
       </div>
 
       <form
         onSubmit={handleSubmit}
-        style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}
+        style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end', textAlign: 'left' }}
       >
-        <input
-          type="email"
-          placeholder="Campus or Admin Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-          style={{
-            padding: '8px 12px',
-            border: '1px solid #cbd5e1',
-            borderRadius: '4px',
-            minWidth: '230px',
-            fontSize: '13px',
-          }}
-        />
-        <input
-          type="password"
-          placeholder="Password (min 6 chars)"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-          minLength={6}
-          style={{
-            padding: '8px 12px',
-            border: '1px solid #cbd5e1',
-            borderRadius: '4px',
-            minWidth: '180px',
-            fontSize: '13px',
-          }}
-        />
+        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <span style={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>
+            ADMINISTRATOR EMAIL
+          </span>
+          <input
+            type="email"
+            placeholder="e.g., admin@ciit.edu.ph"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            style={{
+              padding: '8px 12px',
+              border: '1px solid #cbd5e1',
+              borderRadius: '4px',
+              minWidth: '250px',
+              fontSize: '13px',
+            }}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <span style={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>
+            PASSWORD
+          </span>
+          <input
+            type="password"
+            placeholder="Administrator Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            style={{
+              padding: '8px 12px',
+              border: '1px solid #cbd5e1',
+              borderRadius: '4px',
+              minWidth: '190px',
+              fontSize: '13px',
+            }}
+          />
+        </label>
         <button
           type="submit"
           disabled={submitting}
           style={{
             padding: '8px 16px',
-            backgroundColor: mode === 'register' ? '#059669' : '#2563eb',
+            backgroundColor: '#0f172a',
             color: '#ffffff',
             border: 'none',
             borderRadius: '4px',
@@ -221,13 +171,7 @@ export function AdminLogin() {
             fontSize: '13px',
           }}
         >
-          {submitting
-            ? mode === 'register'
-              ? 'Creating Account...'
-              : 'Signing In...'
-            : mode === 'register'
-              ? 'Register Account'
-              : 'Sign In'}
+          {submitting ? 'Verifying Credentials...' : 'Admin Sign In'}
         </button>
       </form>
       {(localError || error) && (
