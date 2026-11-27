@@ -541,6 +541,94 @@ function ZoneEditorCard({
   );
 }
 
+function hexToRgba(hex, alpha) {
+  const clean = String(hex || '').replace('#', '');
+  if (clean.length !== 6) return `rgba(148, 163, 184, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
+    return `rgba(148, 163, 184, ${alpha})`;
+  }
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/**
+ * Status-colored radial heat glow markers per measured room.
+ * Prevents multi-point Leaflet.heat stacking from creating false green centers
+ * and red outer rings inside Moderate or Weak rooms.
+ */
+function RoomHeatGlowMarkers({
+  roomAnalyticsList = [],
+  accessPoints = [],
+  floorPlanId,
+  floorHeight,
+}) {
+  const floorAps = accessPoints.filter(
+    (ap) => !ap.floorPlanId || ap.floorPlanId === floorPlanId
+  );
+
+  return roomAnalyticsList.map((analytics) => {
+    const { room, condition } = analytics;
+    if (!room || !condition || condition.key === 'no_data') return null;
+
+    const color = condition.color;
+    const matchedAps = floorAps.filter((ap) =>
+      recordMatchesRoom({ room: ap.room }, room)
+    );
+
+    const anchorPositions = [];
+    const seenKeys = new Set();
+    const addAnchor = (ax, ay) => {
+      if (typeof ax !== 'number' || typeof ay !== 'number') return;
+      const key = `${Math.round(ax / 20)}:${Math.round(ay / 20)}`;
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      anchorPositions.push({ x: ax, y: ay });
+    };
+
+    const roomCenterX = room.centerX ?? Math.round(room.left + room.width / 2);
+    const roomCenterY = room.centerY ?? Math.round(room.top + room.height / 2);
+
+    if (matchedAps.length === 0) {
+      addAnchor(roomCenterX, roomCenterY);
+    } else {
+      addAnchor(roomCenterX, roomCenterY);
+      for (const ap of matchedAps) {
+        const hasPinInsideRoom =
+          typeof ap.x === 'number' &&
+          typeof ap.y === 'number' &&
+          ap.x >= room.left &&
+          ap.x <= room.left + room.width &&
+          ap.y >= room.top &&
+          ap.y <= room.top + room.height;
+        if (hasPinInsideRoom) {
+          addAnchor(ap.x, ap.y);
+        }
+      }
+    }
+
+    const glowSize = 156;
+    const icon = L.divIcon({
+      className: 'whms-heat-glow-marker',
+      html: `<span style="display:block;width:${glowSize}px;height:${glowSize}px;border-radius:50%;pointer-events:none;background:radial-gradient(circle, ${hexToRgba(color, 0.56)} 0%, ${hexToRgba(color, 0.34)} 40%, ${hexToRgba(color, 0.12)} 70%, ${hexToRgba(color, 0)} 100%)"></span>`,
+      iconSize: [glowSize, glowSize],
+      iconAnchor: [glowSize / 2, glowSize / 2],
+    });
+
+    return anchorPositions.map((pos, idx) => (
+      <Marker
+        key={`glow-${room.id}-${condition.key}-${idx}`}
+        position={[svgYToLeafletLat(pos.y, floorHeight), pos.x]}
+        icon={icon}
+        interactive={false}
+        keyboard={false}
+        zIndexOffset={-200}
+      />
+    ));
+  });
+}
+
 /** Registered access point pins (draggable when Admin Edit Mode is enabled) */
 function AccessPointMarkers({
   accessPoints,
@@ -1496,10 +1584,21 @@ export function HeatMapDashboard({
               />
             )}
 
-            {/* Heat Map Layer: only mount when telemetry/blended points exist */}
-            {Array.isArray(activePoints) && activePoints.length > 0 && (
-              <HeatLayer points={activePoints} options={heatOptions} />
-            )}
+            {/* Status-colored radial heat glow markers per measured room */}
+            <RoomHeatGlowMarkers
+              roomAnalyticsList={roomAnalyticsList}
+              accessPoints={mapAccessPoints}
+              floorPlanId={floorPlanId}
+              floorHeight={floorHeight}
+            />
+
+            {/* Raw Leaflet.heat Layer: only used when externalPoints are passed without telemetryRecords */}
+            {externalPoints !== null &&
+              activeTelemetryRecords.length === 0 &&
+              Array.isArray(activePoints) &&
+              activePoints.length > 0 && (
+                <HeatLayer points={activePoints} options={heatOptions} />
+              )}
 
             {/* Registered access point pins */}
             <AccessPointMarkers
@@ -1537,10 +1636,10 @@ export function HeatMapDashboard({
                     bounds={bounds}
                     interactive={!activeTool}
                     pathOptions={{
-                      color: isSelected ? '#0f172a' : isFlagged ? '#dc2626' : condition.borderColor,
-                      weight: isSelected ? 4 : isFlagged ? 3 : 1.5,
-                      fillColor: isFlagged ? '#ef4444' : condition.color,
-                      fillOpacity: isFlagged ? 0.28 : condition.key === 'no_data' ? 0.08 : 0.22,
+                      color: isSelected ? '#0f172a' : isFlagged ? '#b91c1c' : condition.borderColor,
+                      weight: isSelected ? 4 : isFlagged ? 3 : 2,
+                      fillColor: isFlagged ? '#dc2626' : condition.color,
+                      fillOpacity: isFlagged ? 0.34 : condition.key === 'no_data' ? 0.06 : 0.30,
                       dashArray: isFlagged || condition.key === 'dead_zone' ? '6, 4' : undefined,
                     }}
                     eventHandlers={
