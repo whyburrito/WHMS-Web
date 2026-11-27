@@ -450,3 +450,55 @@ code {
 .ap-btn--danger:hover {
   background-color: #fef2f2;
 }
+
+/* Centered Modal Dialog for Access Point Edit / Register */
+.ap-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background-color: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.ap-modal-dialog {
+  width: 100%;
+  max-width: 680px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow:
+    0 20px 25px -5px rgba(15, 23, 42, 0.2),
+    0 8px 10px -6px rgba(15, 23, 42, 0.1);
+  padding: 20px;
+  text-align: left;
+}
+
+.ap-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ap-modal-close {
+  background: transparent;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.ap-modal-close:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}

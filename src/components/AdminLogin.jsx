@@ -111,8 +111,7 @@ export function AdminLogin() {
           IT Administrator &amp; Network Manager Sign In
         </h3>
         <span style={{ fontSize: '12px', color: '#64748b' }}>
-          Restricted Portal — Only verified Administrator accounts (Firestore{' '}
-          <code>users/&#123;uid&#125;.role == &apos;admin&apos;</code>) are authorized to access WHMS-Web.
+          Restricted Portal — Only verified IT Administrator accounts are authorized to access the WHMS Web Console.
         </span>
       </div>
 

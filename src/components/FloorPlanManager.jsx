@@ -327,7 +327,7 @@ export default function FloorPlanManager({
         // Fallback: save lightweight SVG / image directly to Cloud Firestore when Express API isn't running
         if (file.size > MAX_FIRESTORE_DATA_URL_BYTES) {
           throw new Error(
-            "Image exceeds 750 KB for direct Firestore storage. Please export as a lightweight SVG (< 750 KB) or start the local upload server."
+            "Image exceeds the 750 KB limit. Please export as a lightweight SVG (< 750 KB) or compressed image."
           );
         }
         const dataUrl = await readFileAsDataUrl(file);
@@ -358,7 +358,7 @@ export default function FloorPlanManager({
 
       event.target.reset();
 
-      setMessage("Floor plan uploaded and saved to Cloud Firestore.");
+      setMessage("Floor plan uploaded and saved successfully.");
     } catch (err) {
       setError(err.message || "Floor-plan upload failed.");
     } finally {
@@ -394,7 +394,7 @@ export default function FloorPlanManager({
       if (editingPlan.replacementFile) {
         if (editingPlan.replacementFile.size > MAX_FIRESTORE_DATA_URL_BYTES) {
           throw new Error(
-            "Replacement file exceeds 750 KB for direct Firestore storage. Please use a compressed image or lightweight SVG."
+            "Replacement file exceeds the 750 KB limit. Please use a compressed image or lightweight SVG."
           );
         }
         nextFileUrl = await readFileAsDataUrl(editingPlan.replacementFile);
@@ -415,7 +415,7 @@ export default function FloorPlanManager({
 
       setEditingPlan(null);
       await loadFloorPlans();
-      setMessage("Floor plan details saved to Cloud Firestore.");
+      setMessage("Floor plan details saved successfully.");
     } catch (err) {
       setError(err.message || "Unable to update floor plan.");
     } finally {
@@ -672,7 +672,7 @@ export default function FloorPlanManager({
               {savingEdit ? "Saving..." : "Save Changes"}
             </button>
             <span style={{ fontSize: "12px", color: "#475569" }}>
-              Updates are saved in Cloud Firestore so your team sees them right away.
+              Updates are synced live so your team sees them right away.
             </span>
           </div>
         </form>

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
 import { AuthProvider } from './context/AuthProvider';
 import { useAuth } from './context/useAuth';
@@ -8,15 +7,10 @@ import FloorPlanManager from './components/FloorPlanManager';
 import { CoverageReportsPanel } from './components/CoverageReportsPanel';
 import { MeasurementHistoryTable } from './components/MeasurementHistoryTable';
 import { AccessPointManager } from './components/AccessPointManager';
-import {
-  SCOUTED_STUDENT_ACCESS_POINTS,
-  SCOUTED_STUDENT_TELEMETRY,
-} from './data/campusRooms';
 import './App.css';
 
 function DashboardView() {
   const { currentUser, isAdmin } = useAuth();
-  const [useSampleData, setUseSampleData] = useState(false);
 
   // Strictly block regular (non-admin) authenticated users from viewing the Web Dashboard
   const isBlockedRegularUser = Boolean(currentUser && !isAdmin);
@@ -77,25 +71,6 @@ function DashboardView() {
               Access Point Management
             </Link>
           )}
-
-          <button
-            type="button"
-            onClick={() => setUseSampleData((prev) => !prev)}
-            style={{
-              padding: '8px 14px',
-              backgroundColor: useSampleData ? '#0284c7' : '#f1f5f9',
-              color: useSampleData ? '#ffffff' : '#334155',
-              border: '1px solid #cbd5e1',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              fontSize: '13px',
-              fontWeight: 600,
-            }}
-          >
-            {useSampleData
-              ? '✓ Campus Survey Dataset (Student_CIIT)'
-              : 'Load Campus Survey Dataset (Student_CIIT)'}
-          </button>
         </div>
       </header>
 
@@ -124,22 +99,13 @@ function DashboardView() {
                 [800, 1000],
               ]}
               floorPlanId="campus-building-fl6"
-              telemetryRecords={useSampleData ? SCOUTED_STUDENT_TELEMETRY : null}
-              manualReports={useSampleData ? [] : null}
-              accessPoints={useSampleData ? SCOUTED_STUDENT_ACCESS_POINTS : []}
               height="620px"
             />
           </section>
 
-          <CoverageReportsPanel
-            telemetryRecords={useSampleData ? SCOUTED_STUDENT_TELEMETRY : null}
-            manualReports={useSampleData ? [] : null}
-          />
+          <CoverageReportsPanel />
 
-          <MeasurementHistoryTable
-            telemetryRecords={useSampleData ? SCOUTED_STUDENT_TELEMETRY : null}
-            manualReports={useSampleData ? [] : null}
-          />
+          <MeasurementHistoryTable />
         </>
       )}
     </div>
@@ -157,7 +123,7 @@ function App() {
             path="/access-points"
             element={
               <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '24px 16px' }}>
-                <AccessPointManager sampleTelemetryRecords={SCOUTED_STUDENT_TELEMETRY} />
+                <AccessPointManager />
               </div>
             }
           />

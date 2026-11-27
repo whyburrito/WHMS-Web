@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { AdminOnlyGate } from './AuthGuards';
@@ -9,7 +9,6 @@ import {
   ALL_CAMPUS_ROOMS,
   BUILT_IN_FLOORS,
   CAMPUS_ROOMS_BY_FLOOR,
-  seedScoutedCampusDataToFirestore,
 } from '../data/campusRooms';
 
 const STATUS_OPTIONS = ['active', 'inactive', 'faulty'];
@@ -117,6 +116,16 @@ function TableCard({ title, subtitle, columns, isEmpty, emptyMessage, children }
 }
 
 function AccessPointForm({ editing, setEditing, floors, findFloor, findRoom, onSave, onCancel }) {
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onCancel]);
+
   const update = (field) => (event) => setEditing({ ...editing, [field]: event.target.value });
   const floor = findFloor(editing.floorPlanId);
   const floorRooms = floor?.rooms || [];
@@ -136,87 +145,111 @@ function AccessPointForm({ editing, setEditing, floors, findFloor, findRoom, onS
   };
 
   return (
-    <form onSubmit={onSave} className="ap-card ap-card--form">
-      <h3 className="ap-card-title">
-        {editing.isRegistered ? 'Edit registered access point' : 'Register access point'}
-      </h3>
-      <p className="ap-card-subtitle">
-        Choose a floor and room to place this access point on the map. Its position is set to the room center.
-      </p>
+    <div
+      className="ap-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ap-modal-title"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onCancel();
+        }
+      }}
+    >
+      <form onSubmit={onSave} className="ap-modal-dialog">
+        <div className="ap-modal-header">
+          <div>
+            <h3 id="ap-modal-title" className="ap-card-title">
+              {editing.isRegistered ? 'Edit registered access point' : 'Register access point'}
+            </h3>
+            <p className="ap-card-subtitle">
+              Choose a floor and room to place this access point on the map. Its position is set to the room center.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Close modal"
+            className="ap-modal-close"
+          >
+            ✕
+          </button>
+        </div>
 
-      <div className="ap-form-grid">
-        <Field label="Hardware label">
-          <input
-            className="ap-input"
-            required
-            placeholder="e.g. AP-6F-01 Room 601, 602 Hallway (5G)"
-            value={editing.label}
-            onChange={update('label')}
-          />
-        </Field>
-        <Field label="BSSID">
-          <input
-            className={`ap-input ${editing.isManualCreate ? '' : 'ap-input--bssid'}`}
-            readOnly={!editing.isManualCreate}
-            required
-            placeholder="e.g. de:d6:df:09:be:31"
-            style={editing.isManualCreate ? { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' } : undefined}
-            value={editing.bssid}
-            onChange={editing.isManualCreate ? update('bssid') : undefined}
-          />
-        </Field>
-        <Field label="SSID">
-          <input
-            className="ap-input"
-            placeholder="e.g. Student_CIIT"
-            value={editing.ssid}
-            onChange={update('ssid')}
-          />
-        </Field>
-        <Field label="Floor">
-          <select className="ap-input" required value={editing.floorPlanId} onChange={changeFloor}>
-            {floors.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Room">
-          <select className="ap-input" required value={editing.room} onChange={changeRoom}>
-            <option value="">Select room</option>
-            {hasCustomRoom && <option value={editing.room}>{editing.room}</option>}
-            {floorRooms.map((room) => (
-              <option key={room.id} value={room.name}>
-                {room.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Status">
-          <select className="ap-input" value={editing.status} onChange={update('status')}>
-            {STATUS_OPTIONS.map((status) => (
-              <option key={status} value={status}>
-                {status}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
+        <div className="ap-form-grid">
+          <Field label="Hardware label">
+            <input
+              className="ap-input"
+              required
+              placeholder="e.g. AP-6F-01 Room 601, 602 Hallway (5G)"
+              value={editing.label}
+              onChange={update('label')}
+            />
+          </Field>
+          <Field label="BSSID">
+            <input
+              className={`ap-input ${editing.isManualCreate ? '' : 'ap-input--bssid'}`}
+              readOnly={!editing.isManualCreate}
+              required
+              placeholder="e.g. de:d6:df:09:be:31"
+              style={editing.isManualCreate ? { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' } : undefined}
+              value={editing.bssid}
+              onChange={editing.isManualCreate ? update('bssid') : undefined}
+            />
+          </Field>
+          <Field label="SSID">
+            <input
+              className="ap-input"
+              placeholder="e.g. Student_CIIT"
+              value={editing.ssid}
+              onChange={update('ssid')}
+            />
+          </Field>
+          <Field label="Floor">
+            <select className="ap-input" required value={editing.floorPlanId} onChange={changeFloor}>
+              {floors.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Room">
+            <select className="ap-input" required value={editing.room} onChange={changeRoom}>
+              <option value="">Select room</option>
+              {hasCustomRoom && <option value={editing.room}>{editing.room}</option>}
+              {floorRooms.map((room) => (
+                <option key={room.id} value={room.name}>
+                  {room.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Status">
+            <select className="ap-input" value={editing.status} onChange={update('status')}>
+              {STATUS_OPTIONS.map((status) => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
 
-      <div className="ap-form-actions">
-        <button type="button" onClick={onCancel} className="ap-btn ap-btn--secondary">
-          Cancel
-        </button>
-        <button type="submit" className="ap-btn ap-btn--primary">
-          Save access point
-        </button>
-      </div>
-    </form>
+        <div className="ap-form-actions">
+          <button type="button" onClick={onCancel} className="ap-btn ap-btn--secondary">
+            Cancel
+          </button>
+          <button type="submit" className="ap-btn ap-btn--primary">
+            Save access point
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 
-export function AccessPointManager({ sampleTelemetryRecords = [] }) {
+export function AccessPointManager() {
   const { accessPoints, loading, error, addAccessPoint, updateAccessPoint, deleteAccessPoint } =
     useAccessPoints();
   const { telemetryRecords, loading: telemetryLoading } = useTelemetryData({
@@ -228,8 +261,6 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
   const [editing, setEditing] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [actionSuccess, setActionSuccess] = useState(null);
-  const [seeding, setSeeding] = useState(false);
-  const [showSampleData, setShowSampleData] = useState(sampleTelemetryRecords.length > 0);
   const [firestoreZonesByFloor, setFirestoreZonesByFloor] = useState({});
 
   // Sync live customZones from Firestore floorPlans collection so the Room dropdown
@@ -290,12 +321,8 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
   const floorLabel = (floorPlanId) => findFloor(floorPlanId)?.label || floorPlanId || '—';
 
   const discoveries = useMemo(
-    () =>
-      discoverBssids(
-        showSampleData ? [...telemetryRecords, ...sampleTelemetryRecords] : telemetryRecords,
-        allActiveRooms
-      ),
-    [showSampleData, telemetryRecords, sampleTelemetryRecords, allActiveRooms]
+    () => discoverBssids(telemetryRecords, allActiveRooms),
+    [telemetryRecords, allActiveRooms]
   );
 
   const registeredByBssid = useMemo(
@@ -354,7 +381,7 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
     setActionSuccess(null);
   };
 
-  const closeEditor = () => setEditing(null);
+  const closeEditor = useCallback(() => setEditing(null), []);
 
   const toPayload = (draft) => {
     const roomModel = findRoom(draft.floorPlanId, draft.room);
@@ -402,23 +429,6 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
     }
   };
 
-  const handleSeedScoutedData = async () => {
-    try {
-      setSeeding(true);
-      setActionError(null);
-      setActionSuccess(null);
-      const { accessPointsCount, telemetryCount } = await seedScoutedCampusDataToFirestore(db);
-      setActionSuccess(
-        `Successfully synced ${accessPointsCount} Student_CIIT Access Points and ${telemetryCount} scouted room telemetry measurements across 7 floors to Cloud Firestore.`
-      );
-    } catch (seedError) {
-      console.error('Failed to sync scouted Student_CIIT dataset:', seedError);
-      setActionError(seedError.message || 'Failed to sync campus survey data to Firestore.');
-    } finally {
-      setSeeding(false);
-    }
-  };
-
   return (
     <AdminOnlyGate featureName="Access Point Registry & Room Assignment">
       <section className="ap-page">
@@ -460,34 +470,6 @@ export function AccessPointManager({ sampleTelemetryRecords = [] }) {
             >
               + Register Access Point Manually
             </button>
-
-            <button
-              type="button"
-              onClick={handleSeedScoutedData}
-              disabled={seeding}
-              className="ap-btn ap-btn--lg ap-btn--secondary"
-              style={{
-                backgroundColor: '#0f766e',
-                color: '#ffffff',
-                borderColor: '#0f766e',
-                cursor: seeding ? 'not-allowed' : 'pointer',
-                opacity: seeding ? 0.7 : 1,
-              }}
-            >
-              {seeding
-                ? 'Syncing Student_CIIT Data...'
-                : 'Sync Scouted Student_CIIT Data to Firestore'}
-            </button>
-
-            {sampleTelemetryRecords.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowSampleData((prev) => !prev)}
-                className={`ap-btn ap-btn--lg ${showSampleData ? 'ap-btn--primary' : 'ap-btn--secondary'}`}
-              >
-                {showSampleData ? '✓ Campus Survey Data On' : 'Show Campus Survey Data'}
-              </button>
-            )}
           </div>
         </div>
 

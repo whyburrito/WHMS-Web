@@ -270,7 +270,7 @@ export function MeasurementHistoryTable({
                   backgroundColor: externalTelemetryRecords !== null ? '#0284c7' : '#16a34a',
                 }}
               />
-              {externalTelemetryRecords !== null ? 'CAMPUS SURVEY DATASET' : 'REAL-TIME FIRESTORE SYNC'}
+              {externalTelemetryRecords !== null ? 'CAMPUS SURVEY DATASET' : 'LIVE REAL-TIME SYNC'}
             </span>
           </div>
           <p className="ap-card-subtitle" style={{ fontSize: '13px' }}>
@@ -421,7 +421,7 @@ export function MeasurementHistoryTable({
         <div className="ap-table-scroll">
           {isLoading ? (
             <div className="ap-loading" style={{ padding: '28px', textAlign: 'center' }}>
-              Listening for real-time telemetry and community reports from Firestore...
+              Loading real-time telemetry scans and community reports...
             </div>
           ) : paginatedEntries.length === 0 ? (
             <div className="ap-empty-box" style={{ padding: '28px', textAlign: 'center', fontSize: '14px' }}>

@@ -949,10 +949,10 @@ export function HeatMapDashboard({
           },
           { merge: true }
         );
-        setEditorStatus(statusText || 'Saved room zones to Cloud Firestore.');
+        setEditorStatus(statusText || 'Saved room zones.');
       } catch (err) {
         setEditorStatus(
-          `${statusText || 'Updated room zones locally'} (Firestore sync skipped: ${err.message})`
+          `${statusText || 'Updated room zones locally'} (Cloud sync skipped: ${err.message})`
         );
       }
     } else if (statusText) {
@@ -977,11 +977,11 @@ export function HeatMapDashboard({
           y: nextY,
         });
         setEditorStatus(
-          `Moved AP "${accessPoint.label || accessPoint.bssid}" to (${nextX}, ${nextY}) and saved to Firestore.`
+          `Moved AP "${accessPoint.label || accessPoint.bssid}" to (${nextX}, ${nextY}).`
         );
       } catch (err) {
         setEditorStatus(
-          `Moved AP pin preview to (${nextX}, ${nextY}) (Firestore save failed: ${err.message})`
+          `Moved AP pin preview to (${nextX}, ${nextY}) (Save failed: ${err.message})`
         );
       }
     }
@@ -1520,8 +1520,7 @@ export function HeatMapDashboard({
             fontSize: '13px',
           }}
         >
-          Telemetry Ingestion Warning: {telemetryError.message}. (Ensure Firestore rules allow reading
-          &apos;telemetry&apos;).
+          Telemetry Sync Warning: {telemetryError.message}.
         </div>
       )}
 
