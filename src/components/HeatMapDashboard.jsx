@@ -300,9 +300,9 @@ function CopyBssidButton({ bssid }) {
         padding: '3px 8px',
         fontSize: '11px',
         fontWeight: '600',
-        backgroundColor: copied ? '#16a34a' : '#e2e8f0',
-        color: copied ? '#ffffff' : '#1e293b',
-        border: 'none',
+        backgroundColor: copied ? '#16a34a' : 'var(--bg-subtle)',
+        color: copied ? '#ffffff' : 'var(--text-primary)',
+        border: copied ? 'none' : '1px solid var(--border-strong)',
         borderRadius: '4px',
         cursor: 'pointer',
       }}
@@ -913,6 +913,20 @@ export function HeatMapDashboard({
   const floorHeight = floorPlanBounds?.[1]?.[0] || FLOOR_PLAN_HEIGHT;
   const floorWidth = floorPlanBounds?.[1]?.[1] || FLOOR_PLAN_WIDTH;
 
+  const paddedMaxBounds = useMemo(() => {
+    const south = floorPlanBounds?.[0]?.[0] ?? 0;
+    const west = floorPlanBounds?.[0]?.[1] ?? 0;
+    const north = floorPlanBounds?.[1]?.[0] ?? FLOOR_PLAN_HEIGHT;
+    const east = floorPlanBounds?.[1]?.[1] ?? FLOOR_PLAN_WIDTH;
+    const padX = Math.max(160, Math.round((east - west) * 0.18));
+    const padBottom = Math.max(160, Math.round((north - south) * 0.2));
+    const padTop = Math.max(360, Math.round((north - south) * 0.45));
+    return [
+      [south - padBottom, west - padX],
+      [north + padTop, east + padX],
+    ];
+  }, [floorPlanBounds]);
+
   const persistFloorZones = async (nextZones, statusText) => {
     setCustomRooms(nextZones);
     setFirestoreZones(nextZones);
@@ -1297,9 +1311,9 @@ export function HeatMapDashboard({
               padding: '4px 10px',
               fontSize: '12px',
               fontWeight: '600',
-              backgroundColor: showRoomOverlays ? '#1e293b' : '#ffffff',
-              color: showRoomOverlays ? '#ffffff' : '#334155',
-              border: '1px solid #cbd5e1',
+              backgroundColor: showRoomOverlays ? 'var(--badge-dark-bg)' : 'var(--bg-subtle)',
+              color: showRoomOverlays ? '#ffffff' : 'var(--text-secondary)',
+              border: '1px solid var(--border-strong)',
               borderRadius: '4px',
               cursor: 'pointer',
             }}
@@ -1323,9 +1337,9 @@ export function HeatMapDashboard({
                 padding: '4px 10px',
                 fontSize: '12px',
                 fontWeight: '600',
-                backgroundColor: isEditMode ? '#1d4ed8' : '#ffffff',
-                color: isEditMode ? '#ffffff' : '#1d4ed8',
-                border: '1px solid #2563eb',
+                backgroundColor: isEditMode ? '#1d4ed8' : 'var(--accent-soft-bg)',
+                color: isEditMode ? '#ffffff' : 'var(--accent-soft-text)',
+                border: '1px solid var(--accent-soft-border)',
                 borderRadius: '4px',
                 cursor: 'pointer',
               }}
@@ -1541,7 +1555,7 @@ export function HeatMapDashboard({
             width: '100%',
             minWidth: 0,
             position: 'relative',
-            border: '1px solid #cbd5e1',
+            border: '1px solid var(--border-strong)',
             borderRadius: '6px',
             overflow: 'hidden',
           }}
@@ -1549,8 +1563,8 @@ export function HeatMapDashboard({
           <MapContainer
             crs={L.CRS.Simple}
             bounds={floorPlanBounds}
-            maxBounds={floorPlanBounds}
-            maxBoundsViscosity={1.0}
+            maxBounds={paddedMaxBounds}
+            maxBoundsViscosity={0.85}
             minZoom={-2}
             maxZoom={2}
             zoomSnap={0.25}
@@ -1635,7 +1649,7 @@ export function HeatMapDashboard({
                     bounds={bounds}
                     interactive={!activeTool}
                     pathOptions={{
-                      color: isSelected ? '#0f172a' : isFlagged ? '#b91c1c' : condition.borderColor,
+                      color: isSelected ? '#0f172a' : isFlagged ? '#b91c1c' : condition.color,
                       weight: isSelected ? 4 : isFlagged ? 3 : 2,
                       fillColor: isFlagged ? '#dc2626' : condition.color,
                       fillOpacity: isFlagged ? 0.34 : condition.key === 'no_data' ? 0.06 : 0.30,
@@ -1667,7 +1681,12 @@ export function HeatMapDashboard({
                     </Tooltip>
 
                     {!isEditMode && !activeTool && (
-                      <Popup minWidth={285} maxWidth={340}>
+                      <Popup
+                        minWidth={285}
+                        maxWidth={340}
+                        autoPanPaddingTopLeft={[16, 20]}
+                        autoPanPaddingBottomRight={[16, 20]}
+                      >
                       <div style={{ fontSize: '12px', color: '#1e293b', lineHeight: 1.45 }}>
                         <div
                           style={{
@@ -2148,7 +2167,7 @@ export function HeatMapDashboard({
           )}
 
           {/* Quick Room Selector Strip */}
-          <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '10px' }}>
+          <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '10px' }}>
             <div style={{ fontSize: '11px', fontWeight: '700', color: '#64748b', marginBottom: '6px' }}>
               {(activeRooms[0]?.floor || 'CAMPUS FLOOR').toUpperCase()} ROOMS (CLICK TO INSPECT)
             </div>
@@ -2165,7 +2184,7 @@ export function HeatMapDashboard({
                       fontSize: '11px',
                       fontWeight: active ? '700' : '500',
                       borderRadius: '4px',
-                      border: active ? '2px solid #0f172a' : `1px solid ${condition.borderColor}`,
+                      border: active ? '2px solid var(--text-primary)' : `1px solid ${condition.borderColor}`,
                       backgroundColor: condition.bgColor,
                       color: condition.textColor,
                       cursor: 'pointer',

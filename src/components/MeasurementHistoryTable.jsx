@@ -348,9 +348,9 @@ export function MeasurementHistoryTable({
             <span
               className="ap-pill"
               style={{
-                backgroundColor: externalTelemetryRecords !== null ? '#e0f2fe' : '#dcfce7',
-                color: externalTelemetryRecords !== null ? '#0369a1' : '#166534',
-                borderColor: externalTelemetryRecords !== null ? '#7dd3fc' : '#86efac',
+                backgroundColor: externalTelemetryRecords !== null ? 'var(--badge-info-bg)' : 'var(--cond-strong-bg)',
+                color: externalTelemetryRecords !== null ? 'var(--badge-info-text)' : 'var(--cond-strong-text)',
+                borderColor: externalTelemetryRecords !== null ? 'var(--badge-info-border)' : 'var(--cond-strong-border)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px'
@@ -601,9 +601,18 @@ export function MeasurementHistoryTable({
                           <span
                             className="ap-pill"
                             style={{
-                              backgroundColor: item.recordType === 'telemetry' ? '#eff6ff' : '#fefce8',
-                              color: item.recordType === 'telemetry' ? '#1d4ed8' : '#854d0e',
-                              borderColor: item.recordType === 'telemetry' ? '#bfdbfe' : '#fef08a',
+                              backgroundColor:
+                                item.recordType === 'telemetry'
+                                  ? 'var(--badge-info-bg)'
+                                  : 'var(--cond-moderate-bg)',
+                              color:
+                                item.recordType === 'telemetry'
+                                  ? 'var(--badge-info-text)'
+                                  : 'var(--cond-moderate-text)',
+                              borderColor:
+                                item.recordType === 'telemetry'
+                                  ? 'var(--badge-info-border)'
+                                  : 'var(--cond-moderate-border)',
                             }}
                           >
                             {item.recordTypeLabel}
@@ -617,12 +626,16 @@ export function MeasurementHistoryTable({
                                 padding: '1px 6px',
                                 borderRadius: '8px',
                                 backgroundColor:
-                                  item.locationSource === 'auto_ap' ? '#dcfce7' : 'var(--bg-subtle)',
+                                  item.locationSource === 'auto_ap'
+                                    ? 'var(--cond-strong-bg)'
+                                    : 'var(--bg-subtle)',
                                 color:
-                                  item.locationSource === 'auto_ap' ? '#15803d' : 'var(--text-muted)',
+                                  item.locationSource === 'auto_ap'
+                                    ? 'var(--cond-strong-text)'
+                                    : 'var(--text-muted)',
                                 border:
                                   item.locationSource === 'auto_ap'
-                                    ? '1px solid #86efac'
+                                    ? '1px solid var(--cond-strong-border)'
                                     : '1px solid var(--border-color)',
                               }}
                             >

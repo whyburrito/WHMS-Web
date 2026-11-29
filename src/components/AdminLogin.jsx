@@ -63,9 +63,9 @@ export function AdminLogin() {
               fontSize: '12px',
               fontWeight: '700',
               letterSpacing: '0.02em',
-              backgroundColor: isAdmin ? '#dcfce7' : '#fee2e2',
-              color: isAdmin ? '#15803d' : '#b91c1c',
-              border: isAdmin ? '1px solid #86efac' : '1px solid #fca5a5',
+              backgroundColor: isAdmin ? 'var(--cond-strong-bg)' : 'var(--cond-dead-bg)',
+              color: isAdmin ? 'var(--cond-strong-text)' : 'var(--cond-dead-text)',
+              border: isAdmin ? '1px solid var(--cond-strong-border)' : '1px solid var(--cond-dead-border)',
             }}
           >
             {isAdmin ? 'IT ADMINISTRATOR' : 'UNAUTHORIZED ROLE (REGULAR USER)'}

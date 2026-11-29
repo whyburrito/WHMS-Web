@@ -493,9 +493,9 @@ export default function FloorPlanManager({
             onClick={openEditModal}
             style={{
               padding: "6px 12px",
-              backgroundColor: editingPlan ? "#1d4ed8" : "#eff6ff",
-              color: editingPlan ? "#ffffff" : "#1d4ed8",
-              border: "1px solid #93c5fd",
+              backgroundColor: editingPlan ? "#1d4ed8" : "var(--accent-soft-bg)",
+              color: editingPlan ? "#ffffff" : "var(--accent-soft-text)",
+              border: "1px solid var(--accent-soft-border)",
               borderRadius: "4px",
               fontSize: "12px",
               fontWeight: 600,
