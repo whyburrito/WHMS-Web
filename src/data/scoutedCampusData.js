@@ -774,7 +774,7 @@ export async function seedScoutedCampusDataToFirestore(db) {
     throw new Error('Firestore database instance is not initialized.');
   }
 
-  // Read existing floorPlans so we never overwrite custom zone edits made by the admin
+  // Preserve existing admin-edited floor plan zones
   const existingZonesByFloor = new Map();
   try {
     const snap = await getDocs(collection(db, 'floorPlans'));

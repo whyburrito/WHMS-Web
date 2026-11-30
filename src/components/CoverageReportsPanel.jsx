@@ -60,7 +60,7 @@ export function CoverageReportsPanel({
   const [endDate, setEndDate] = useState('');
   const [exportFeedback, setExportFeedback] = useState(null);
 
-  // Pull live Firestore telemetry & manual reports when demo data isn't overriding them
+  // Live Firestore telemetry & manual reports
   const { telemetryRecords: firestoreTelemetry, loading: telemetryLoading } = useTelemetryData({
     collectionName: 'telemetry',
   });
