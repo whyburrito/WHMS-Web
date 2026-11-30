@@ -64,11 +64,10 @@ const lightControlStyle = {
   boxSizing: "border-box",
   padding: "7px 10px",
   borderRadius: "4px",
-  border: "1px solid #cbd5e1",
+  border: "1px solid var(--border-strong)",
   fontSize: "13px",
-  backgroundColor: "#ffffff",
-  color: "#0f172a",
-  colorScheme: "light",
+  backgroundColor: "var(--input-bg)",
+  color: "var(--input-text)",
 };
 
 function LabeledField({ label, children }) {
@@ -85,7 +84,7 @@ function LabeledField({ label, children }) {
         style={{
           fontSize: "11px",
           fontWeight: 700,
-          color: "#475569",
+          color: "var(--text-muted)",
           letterSpacing: "0.02em",
         }}
       >
@@ -456,8 +455,8 @@ export default function FloorPlanManager({
       <section
         style={{
           padding: 16,
-          backgroundColor: "#ffffff",
-          border: "1px solid #cbd5e1",
+          backgroundColor: "var(--bg-surface)",
+          border: "1px solid var(--border-strong)",
           borderRadius: 8,
           display: "flex",
           flexWrap: "wrap",
@@ -465,7 +464,7 @@ export default function FloorPlanManager({
           alignItems: "center",
         }}
       >
-        <label style={{ fontSize: "13px", color: "#0f172a" }}>
+        <label style={{ fontSize: "13px", color: "var(--text-primary)" }}>
           <strong>Available Floor Plans:</strong>{" "}
           <select
             value={selectedFloorPlan.id}
@@ -494,9 +493,9 @@ export default function FloorPlanManager({
             onClick={openEditModal}
             style={{
               padding: "6px 12px",
-              backgroundColor: editingPlan ? "#1d4ed8" : "#eff6ff",
-              color: editingPlan ? "#ffffff" : "#1d4ed8",
-              border: "1px solid #93c5fd",
+              backgroundColor: editingPlan ? "#1d4ed8" : "var(--accent-soft-bg)",
+              color: editingPlan ? "#ffffff" : "var(--accent-soft-text)",
+              border: "1px solid var(--accent-soft-border)",
               borderRadius: "4px",
               fontSize: "12px",
               fontWeight: 600,
@@ -532,9 +531,9 @@ export default function FloorPlanManager({
           disabled={loading}
           style={{
             padding: "6px 12px",
-            backgroundColor: "#f1f5f9",
-            color: "#334155",
-            border: "1px solid #cbd5e1",
+            backgroundColor: "var(--bg-subtle)",
+            color: "var(--text-secondary)",
+            border: "1px solid var(--border-strong)",
             borderRadius: "4px",
             fontSize: "12px",
             fontWeight: 600,
@@ -550,8 +549,8 @@ export default function FloorPlanManager({
           onSubmit={handleSaveEdit}
           style={{
             padding: 16,
-            backgroundColor: "#eff6ff",
-            border: "1px solid #93c5fd",
+            backgroundColor: "var(--accent-soft-bg)",
+            border: "1px solid var(--accent-soft-border)",
             borderRadius: 8,
             display: "flex",
             flexDirection: "column",
@@ -568,7 +567,7 @@ export default function FloorPlanManager({
               gap: 8,
             }}
           >
-            <h3 style={{ margin: 0, fontSize: "15px", color: "#1e3a8a" }}>
+            <h3 style={{ margin: 0, fontSize: "15px", color: "var(--accent-soft-text)" }}>
               Edit Floor Plan — {formatFloorPlanTitle(selectedFloorPlan)}
             </h3>
             <button
@@ -576,9 +575,9 @@ export default function FloorPlanManager({
               onClick={() => setEditingPlan(null)}
               style={{
                 padding: "4px 10px",
-                backgroundColor: "#ffffff",
-                color: "#334155",
-                border: "1px solid #cbd5e1",
+                backgroundColor: "var(--bg-surface)",
+                color: "var(--text-secondary)",
+                border: "1px solid var(--border-strong)",
                 borderRadius: "4px",
                 fontSize: "12px",
                 fontWeight: 600,
@@ -671,7 +670,7 @@ export default function FloorPlanManager({
             >
               {savingEdit ? "Saving..." : "Save Changes"}
             </button>
-            <span style={{ fontSize: "12px", color: "#475569" }}>
+            <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
               Updates are synced live so your team sees them right away.
             </span>
           </div>
@@ -683,8 +682,8 @@ export default function FloorPlanManager({
           onSubmit={handleUpload}
           style={{
             padding: 16,
-            backgroundColor: "#ffffff",
-            border: "1px solid #cbd5e1",
+            backgroundColor: "var(--bg-surface)",
+            border: "1px solid var(--border-strong)",
             borderRadius: 8,
             display: "flex",
             flexDirection: "column",
@@ -692,7 +691,7 @@ export default function FloorPlanManager({
             textAlign: "left",
           }}
         >
-          <h3 style={{ margin: 0, fontSize: "16px", color: "#0f172a" }}>
+          <h3 style={{ margin: 0, fontSize: "16px", color: "var(--text-primary)" }}>
             Upload Custom Floor Plan
           </h3>
 

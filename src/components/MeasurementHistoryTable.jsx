@@ -1,4 +1,8 @@
 import { useMemo, useState } from 'react';
+import { collection, deleteDoc, doc, getDocs, writeBatch } from 'firebase/firestore';
+import { db } from '../firebaseConfig';
+import { useAuth } from '../context/useAuth';
+import useAccessPoints from '../hooks/useAccessPoints';
 import useTelemetryData from '../hooks/useTelemetryData';
 import useManualReports from '../hooks/useManualReports';
 import {
@@ -72,12 +76,17 @@ export function MeasurementHistoryTable({
   telemetryRecords: externalTelemetryRecords = null,
   manualReports: externalManualReports = null,
 }) {
+  const { isAdmin } = useAuth();
+  const { accessPoints } = useAccessPoints();
   const [searchQuery, setSearchQuery] = useState('');
   const [recordTypeFilter, setRecordTypeFilter] = useState('all'); // 'all' | 'telemetry' | 'manual'
   const [floorFilter, setFloorFilter] = useState('all');
   const [conditionFilter, setConditionFilter] = useState('all'); // 'all' | 'strong' | 'moderate' | 'weak' | 'dead_zone' | 'slow_speed'
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
+  const [isCleaning, setIsCleaning] = useState(false);
+  const [deletingUid, setDeletingUid] = useState(null);
+  const [cleanupFeedback, setCleanupFeedback] = useState(null);
 
   // Real-time Firestore snapshot listeners (auto-updates when mobile app syncs new records)
   const { telemetryRecords: firestoreTelemetry, loading: telemetryLoading } = useTelemetryData({
@@ -104,8 +113,10 @@ export function MeasurementHistoryTable({
 
       const entry = {
         uid: `tel-${rec.id || rec.recordId || index}`,
+        docId: rec.id || rec.recordId || null,
         recordType: 'telemetry',
         recordTypeLabel: 'Telemetry Scan',
+        locationSource: rec.locationSource || rec.location_source || null,
         timeMs,
         formattedTime: formatTimestamp(timeMs, rec.timestampIso),
         room: (rec.room || 'Unassigned Zone').trim(),
@@ -131,8 +142,10 @@ export function MeasurementHistoryTable({
 
       const entry = {
         uid: `rep-${rep.id || rep.recordId || index}`,
+        docId: rep.id || rep.recordId || null,
         recordType: 'manual',
         recordTypeLabel: 'Manual Report',
+        locationSource: null,
         timeMs,
         formattedTime: formatTimestamp(timeMs, rep.timestampIso),
         room: (rep.room || 'Unassigned Zone').trim(),
@@ -241,6 +254,87 @@ export function MeasurementHistoryTable({
     floorFilter !== 'all' ||
     conditionFilter !== 'all';
 
+  const registeredBssids = useMemo(() => {
+    const set = new Set();
+    (accessPoints || []).forEach((ap) => {
+      const b = String(ap.bssid || ap.id || '').trim().toLowerCase();
+      if (b) set.add(b);
+    });
+    return set;
+  }, [accessPoints]);
+
+  const unregisteredTelemetry = useMemo(() => {
+    if (registeredBssids.size === 0) return [];
+    return (activeTelemetry || []).filter((rec) => {
+      const b = String(rec.bssid || '').trim().toLowerCase();
+      return !registeredBssids.has(b);
+    });
+  }, [activeTelemetry, registeredBssids]);
+
+  const canManageRecords = isAdmin && externalTelemetryRecords === null;
+
+  const handleCleanUnregistered = async () => {
+    if (!canManageRecords || unregisteredTelemetry.length === 0 || isCleaning) return;
+    const confirmed = window.confirm(
+      `Remove all telemetry scans whose BSSID is not in the registered Access Points list (${registeredBssids.size} registered APs)? Registered campus scans and manual reports will be preserved.`
+    );
+    if (!confirmed) return;
+
+    setIsCleaning(true);
+    setCleanupFeedback(null);
+    try {
+      const snap = await getDocs(collection(db, 'telemetry'));
+      const docsToDelete = snap.docs.filter((docSnap) => {
+        const bssid = String(docSnap.data()?.bssid || '').trim().toLowerCase();
+        return !registeredBssids.has(bssid);
+      });
+
+      for (let i = 0; i < docsToDelete.length; i += 400) {
+        const batch = writeBatch(db);
+        docsToDelete.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+
+      setCleanupFeedback({
+        type: 'success',
+        text: `Removed ${docsToDelete.length} unregistered telemetry scan(s). Only registered campus AP scans remain.`,
+      });
+    } catch (err) {
+      setCleanupFeedback({
+        type: 'error',
+        text: err.message || 'Unable to clean unregistered telemetry scans.',
+      });
+    } finally {
+      setIsCleaning(false);
+    }
+  };
+
+  const handleDeleteRecord = async (item) => {
+    if (!canManageRecords || !item?.docId || deletingUid) return;
+    const confirmed = window.confirm(
+      `Delete this ${item.recordType === 'manual' ? 'community report' : 'telemetry scan'} in "${item.room}"?`
+    );
+    if (!confirmed) return;
+
+    const targetCollection = item.recordType === 'manual' ? 'manual_reports' : 'telemetry';
+    setDeletingUid(item.uid);
+    setCleanupFeedback(null);
+    try {
+      await deleteDoc(doc(db, targetCollection, item.docId));
+      setCleanupFeedback({
+        type: 'success',
+        text: `Deleted record from ${item.room}.`,
+      });
+    } catch (err) {
+      setCleanupFeedback({
+        type: 'error',
+        text: err.message || 'Unable to delete record.',
+      });
+    } finally {
+      setDeletingUid(null);
+    }
+  };
+
   return (
     <section id="measurement-history" className="ap-card" style={{ marginTop: '28px' }}>
       
@@ -254,9 +348,9 @@ export function MeasurementHistoryTable({
             <span
               className="ap-pill"
               style={{
-                backgroundColor: externalTelemetryRecords !== null ? '#e0f2fe' : '#dcfce7',
-                color: externalTelemetryRecords !== null ? '#0369a1' : '#166534',
-                borderColor: externalTelemetryRecords !== null ? '#7dd3fc' : '#86efac',
+                backgroundColor: externalTelemetryRecords !== null ? 'var(--badge-info-bg)' : 'var(--cond-strong-bg)',
+                color: externalTelemetryRecords !== null ? 'var(--badge-info-text)' : 'var(--cond-strong-text)',
+                borderColor: externalTelemetryRecords !== null ? 'var(--badge-info-border)' : 'var(--cond-strong-border)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px'
@@ -279,12 +373,63 @@ export function MeasurementHistoryTable({
           </p>
         </div>
 
-        <div style={{ fontSize: '13px', color: '#334155', fontWeight: '600' }}>
-          Showing {filteredEntries.length} of {unifiedHistory.length} total records
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          {canManageRecords && unregisteredTelemetry.length > 0 && (
+            <button
+              type="button"
+              disabled={isCleaning}
+              onClick={handleCleanUnregistered}
+              className="ap-btn ap-btn--danger"
+              style={{
+                opacity: isCleaning ? 0.6 : 1,
+                cursor: isCleaning ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {isCleaning
+                ? 'Cleaning Unregistered Scans...'
+                : `Clean Unregistered Scans (${unregisteredTelemetry.length})`}
+            </button>
+          )}
+          <div style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: '600' }}>
+            Showing {filteredEntries.length} of {unifiedHistory.length} total records
+          </div>
         </div>
       </div>
 
       <div className="ap-card-body">
+        {cleanupFeedback && (
+          <div
+            role="status"
+            style={{
+              padding: '10px 14px',
+              marginBottom: '14px',
+              borderRadius: '6px',
+              fontSize: '13px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
+              backgroundColor: cleanupFeedback.type === 'error' ? '#fee2e2' : '#dcfce7',
+              border: cleanupFeedback.type === 'error' ? '1px solid #fecaca' : '1px solid #16a34a',
+              color: cleanupFeedback.type === 'error' ? '#b91c1c' : '#166534',
+            }}
+          >
+            <span>{cleanupFeedback.text}</span>
+            <button
+              type="button"
+              onClick={() => setCleanupFeedback(null)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'inherit',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        )}
         {/* Search & Multi-Criteria Filter Bar */}
         <div className="ap-toolbar" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', alignItems: 'end', marginBottom: '16px' }}>
           {/* Search by Room, BSSID, SSID */}
@@ -400,9 +545,9 @@ export function MeasurementHistoryTable({
                 }}
                 style={{
                   borderRadius: '14px',
-                  border: searchQuery.toLowerCase() === roomPreset.toLowerCase() ? '1px solid #0284c7' : '1px solid #cbd5e1',
-                  backgroundColor: searchQuery.toLowerCase() === roomPreset.toLowerCase() ? '#e0f2fe' : '#ffffff',
-                  color: searchQuery.toLowerCase() === roomPreset.toLowerCase() ? '#0369a1' : '#334155',
+                  border: searchQuery.toLowerCase() === roomPreset.toLowerCase() ? '1px solid #0284c7' : '1px solid var(--border-strong)',
+                  backgroundColor: searchQuery.toLowerCase() === roomPreset.toLowerCase() ? 'var(--accent-soft-bg)' : 'var(--bg-surface)',
+                  color: searchQuery.toLowerCase() === roomPreset.toLowerCase() ? 'var(--accent-soft-text)' : 'var(--text-secondary)',
                 }}
               >
                 {roomPreset}
@@ -440,6 +585,7 @@ export function MeasurementHistoryTable({
                   <th className="ap-th">Download (Mbps)</th>
                   <th className="ap-th">Ping (ms)</th>
                   <th className="ap-th">Link Speed / Notes</th>
+                  {canManageRecords && <th className="ap-th">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -451,16 +597,52 @@ export function MeasurementHistoryTable({
                         {item.formattedTime}
                       </td>
                       <td className="ap-td" style={{ whiteSpace: 'nowrap' }}>
-                        <span
-                          className="ap-pill"
-                          style={{
-                            backgroundColor: item.recordType === 'telemetry' ? '#eff6ff' : '#fefce8',
-                            color: item.recordType === 'telemetry' ? '#1d4ed8' : '#854d0e',
-                            borderColor: item.recordType === 'telemetry' ? '#bfdbfe' : '#fef08a',
-                          }}
-                        >
-                          {item.recordTypeLabel}
-                        </span>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
+                          <span
+                            className="ap-pill"
+                            style={{
+                              backgroundColor:
+                                item.recordType === 'telemetry'
+                                  ? 'var(--badge-info-bg)'
+                                  : 'var(--cond-moderate-bg)',
+                              color:
+                                item.recordType === 'telemetry'
+                                  ? 'var(--badge-info-text)'
+                                  : 'var(--cond-moderate-text)',
+                              borderColor:
+                                item.recordType === 'telemetry'
+                                  ? 'var(--badge-info-border)'
+                                  : 'var(--cond-moderate-border)',
+                            }}
+                          >
+                            {item.recordTypeLabel}
+                          </span>
+                          {item.recordType === 'telemetry' && item.locationSource && (
+                            <span
+                              style={{
+                                fontSize: '10px',
+                                fontWeight: '700',
+                                letterSpacing: '0.03em',
+                                padding: '1px 6px',
+                                borderRadius: '8px',
+                                backgroundColor:
+                                  item.locationSource === 'auto_ap'
+                                    ? 'var(--cond-strong-bg)'
+                                    : 'var(--bg-subtle)',
+                                color:
+                                  item.locationSource === 'auto_ap'
+                                    ? 'var(--cond-strong-text)'
+                                    : 'var(--text-muted)',
+                                border:
+                                  item.locationSource === 'auto_ap'
+                                    ? '1px solid var(--cond-strong-border)'
+                                    : '1px solid var(--border-color)',
+                              }}
+                            >
+                              {item.locationSource === 'auto_ap' ? 'AUTO AP' : 'MANUAL'}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="ap-td">
                         <div className="ap-td--strong">{item.room}</div>
@@ -500,6 +682,26 @@ export function MeasurementHistoryTable({
                           '—'
                         )}
                       </td>
+                      {canManageRecords && (
+                        <td className="ap-td ap-td--actions">
+                          {item.docId ? (
+                            <button
+                              type="button"
+                              disabled={deletingUid === item.uid}
+                              onClick={() => handleDeleteRecord(item)}
+                              className="ap-btn ap-btn--danger"
+                              style={{
+                                opacity: deletingUid === item.uid ? 0.6 : 1,
+                                cursor: deletingUid === item.uid ? 'not-allowed' : 'pointer',
+                              }}
+                            >
+                              {deletingUid === item.uid ? 'Deleting...' : 'Delete'}
+                            </button>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -510,7 +712,7 @@ export function MeasurementHistoryTable({
 
         {/* Pagination Controls */}
         {filteredEntries.length > 0 && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginTop: '16px', paddingTop: '12px', borderTop: '1px solid #e2e8f0', fontSize: '13px', color: '#475569' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginTop: '16px', paddingTop: '12px', borderTop: '1px solid var(--border-color)', fontSize: '13px', color: 'var(--text-muted)' }}>
             <div>
               Page <strong>{safePage}</strong> of <strong>{totalPages}</strong> (
               {(safePage - 1) * pageSize + 1}–

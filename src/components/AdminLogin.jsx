@@ -46,14 +46,14 @@ export function AdminLogin() {
           flexWrap: 'wrap',
           gap: '10px',
           padding: '12px 16px',
-          backgroundColor: isAdmin ? '#f8fafc' : '#fef2f2',
-          border: isAdmin ? '1px solid #e2e8f0' : '1px solid #fecaca',
+          backgroundColor: isAdmin ? 'var(--bg-surface)' : '#fef2f2',
+          border: isAdmin ? '1px solid var(--border-color)' : '1px solid #fecaca',
           borderRadius: '6px',
           marginBottom: '16px',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '14px', color: '#1e293b' }}>
+          <span style={{ fontSize: '14px', color: isAdmin ? 'var(--text-primary)' : '#1e293b' }}>
             Signed in as: <strong>{currentUser.email}</strong>
           </span>
           <span
@@ -63,14 +63,14 @@ export function AdminLogin() {
               fontSize: '12px',
               fontWeight: '700',
               letterSpacing: '0.02em',
-              backgroundColor: isAdmin ? '#dcfce7' : '#fee2e2',
-              color: isAdmin ? '#15803d' : '#b91c1c',
-              border: isAdmin ? '1px solid #86efac' : '1px solid #fca5a5',
+              backgroundColor: isAdmin ? 'var(--cond-strong-bg)' : 'var(--cond-dead-bg)',
+              color: isAdmin ? 'var(--cond-strong-text)' : 'var(--cond-dead-text)',
+              border: isAdmin ? '1px solid var(--cond-strong-border)' : '1px solid var(--cond-dead-border)',
             }}
           >
             {isAdmin ? 'IT ADMINISTRATOR' : 'UNAUTHORIZED ROLE (REGULAR USER)'}
           </span>
-          <span style={{ fontSize: '12px', color: isAdmin ? '#64748b' : '#991b1b' }}>
+          <span style={{ fontSize: '12px', color: isAdmin ? 'var(--text-muted)' : '#991b1b' }}>
             {isAdmin
               ? 'Full IT Admin access to Heat Map Analytics, Floor Plans & Access Point Management.'
               : `This web portal is strictly for IT Administrators. Regular users must use the WHMS Mobile App. (UID: ${currentUser.uid})`}
@@ -100,17 +100,17 @@ export function AdminLogin() {
     <div
       style={{
         padding: '16px',
-        backgroundColor: '#ffffff',
-        border: '1px solid #e2e8f0',
+        backgroundColor: 'var(--bg-surface)',
+        border: '1px solid var(--border-color)',
         borderRadius: '6px',
         marginBottom: '16px',
       }}
     >
       <div style={{ marginBottom: '12px' }}>
-        <h3 style={{ margin: 0, fontSize: '16px', color: '#0f172a' }}>
+        <h3 style={{ margin: 0, fontSize: '16px', color: 'var(--text-primary)' }}>
           IT Administrator &amp; Network Manager Sign In
         </h3>
-        <span style={{ fontSize: '12px', color: '#64748b' }}>
+        <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
           Restricted Portal — Only verified IT Administrator accounts are authorized to access the WHMS Web Console.
         </span>
       </div>
@@ -120,7 +120,7 @@ export function AdminLogin() {
         style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end', textAlign: 'left' }}
       >
         <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <span style={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>
+          <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>
             ADMINISTRATOR EMAIL
           </span>
           <input
@@ -131,7 +131,7 @@ export function AdminLogin() {
             required
             style={{
               padding: '8px 12px',
-              border: '1px solid #cbd5e1',
+              border: '1px solid var(--border-strong)',
               borderRadius: '4px',
               minWidth: '250px',
               fontSize: '13px',
@@ -139,7 +139,7 @@ export function AdminLogin() {
           />
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <span style={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>
+          <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>
             PASSWORD
           </span>
           <input
@@ -150,7 +150,7 @@ export function AdminLogin() {
             required
             style={{
               padding: '8px 12px',
-              border: '1px solid #cbd5e1',
+              border: '1px solid var(--border-strong)',
               borderRadius: '4px',
               minWidth: '190px',
               fontSize: '13px',
@@ -162,7 +162,7 @@ export function AdminLogin() {
           disabled={submitting}
           style={{
             padding: '8px 16px',
-            backgroundColor: '#0f172a',
+            backgroundColor: '#2563eb',
             color: '#ffffff',
             border: 'none',
             borderRadius: '4px',

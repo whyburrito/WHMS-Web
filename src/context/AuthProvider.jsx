@@ -65,7 +65,7 @@ export function AuthProvider({ children }) {
             { merge: true }
           );
         } catch {
-          // Ignore write errors if offline or rules restrict unconfigured demo project
+          // Offline / restricted write fallback
         }
         setUserRole('user');
         setIsAdmin(false);
