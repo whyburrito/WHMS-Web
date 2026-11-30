@@ -271,9 +271,9 @@ export function HeatMapFilters({
                 padding: "7px 12px",
                 fontSize: "12px",
                 fontWeight: "600",
-                backgroundColor: "#f1f5f9",
-                color: "#475569",
-                border: "1px solid #cbd5e1",
+                backgroundColor: "var(--bg-subtle)",
+                color: "var(--text-secondary)",
+                border: "1px solid var(--border-strong)",
                 borderRadius: "6px",
                 cursor: "pointer",
               }}
@@ -291,8 +291,8 @@ export function HeatMapFilters({
           justifyContent: "space-between",
           alignItems: "center",
           fontSize: "12px",
-          color: "#64748b",
-          borderTop: "1px solid #f1f5f9",
+          color: "var(--text-muted)",
+          borderTop: "1px solid var(--border-color)",
           paddingTop: "6px",
         }}
       >

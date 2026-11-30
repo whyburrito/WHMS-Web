@@ -33,7 +33,7 @@ function DashboardView() {
         }}
       >
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <h1 style={{ margin: 0, fontSize: '24px', color: 'var(--text-primary)' }}>
               WHMS - IT Administrator Web Console
             </h1>

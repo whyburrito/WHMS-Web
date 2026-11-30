@@ -492,9 +492,9 @@ export function AccessPointManager() {
             role="status"
             style={{
               padding: '10px 14px',
-              backgroundColor: '#dcfce7',
-              border: '1px solid #16a34a',
-              color: '#166534',
+              backgroundColor: 'var(--cond-strong-bg)',
+              border: '1px solid var(--cond-strong-border)',
+              color: 'var(--cond-strong-text)',
               borderRadius: '4px',
               fontSize: '13px',
               fontWeight: 500,
